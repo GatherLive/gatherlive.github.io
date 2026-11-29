@@ -12,7 +12,8 @@ Free, open-source live quizzes for everyone.
 | Autoplay | Schedule a start and choose the pace between questions and rounds. |
 | Play modes | Host a quiz, play solo, or join in with friends. |
 | Live game | Reveal answers on an avatar stage with manual or timed turns. |
-| Competition | Use lives, review notes, duplicate and secret answers, and custom teams. |
+| Replay | Play all or unasked questions in the same room after saving the completed game’s detailed results. |
+| Competition | Adjust lives, review answers, and play with unique answers, secret answers, or custom teams. |
 | Just for fun | Let selected players join in while keeping them out of standings and prize draws. |
 | Question types | Use 11 formats, including multiple choice, word clouds, sliders and image pins. |
 | Pin on image | Place the correct dot and resize a circle or box for accepted answers. |

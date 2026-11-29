@@ -160,6 +160,10 @@ Names and answers appear after submissions close. Choose **All at once**, **One 
 
 During play the header shows your remaining hearts. Tap the room code to copy it. Scroll past the active players to see spectator cards in the same list. In elimination games, numbered final standings put survivors first, followed by the players eliminated last. Players eliminated together share a rank. **Detailed results** and downloads include the final ranks.
 
+In the lobby, open **Settings › Lives** to enter starting lives, up to 12. During play, **−1** takes a life and **+1** restores one up to the starting amount. For teams with shared lives, these controls adjust the team’s count. Giving an eliminated player a life brings them back for the next question. **Undo** and **Redo** work until play advances or the game takes a life.
+
+After final results, choose **Play again** to use **Unasked questions** or **All questions**. Gather saves the completed game's detailed report in **My quizzes › Results** before reopening the lobby under the same room code. Everyone starts with fresh lives and scores. The next game is numbered in its title.
+
 ### Competition
 
 Open **Game settings › Competition** to set starting lives and choose when they reset. Players with zero lives watch until the next reset. When a challenge ends with multiple survivors, they share the win.
@@ -327,7 +331,7 @@ Pause or resume Autoplay in room Settings. **Use manual controls** turns automat
 
 Open a room with **Host**, then choose **Settings › Play mode** before starting. **Host only** runs the quiz for others. **Group play** lets you answer too. Share the room code to invite friends.
 
-In a multiplayer room, open **Settings › Just for fun** and check the players who are playing for fun. They answer and play as usual. Standings, reports and prize draws exclude them. Uncheck a player to include them again. Changes save automatically and lock when final results appear.
+In a multiplayer room, open **Settings › Just for fun** and check the players who are playing for fun. Selected players appear first. They answer and play as usual. Standings, reports and prize draws exclude them. Uncheck a player to include them again. Changes save automatically and lock when final results appear.
 
 Choose **Solo play** for private practice. **Save and leave** pauses your timer and keeps your answers. Reopen the practice from **My quizzes › Open rooms** within 24 hours of opening the room and select **Resume practice**. Use **Review answers** when you finish.
 

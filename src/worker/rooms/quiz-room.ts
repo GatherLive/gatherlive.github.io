@@ -87,28 +87,28 @@ export class GiveawayRoom extends DurableObject<WorkerEnv> {
     if(!this.engine || this.purging || this.expiresAt() <= Date.now())throw new HttpError(404,'Quiz not found or expired.');
   }
   expiresAt(){return this.engine?.phase==='finished'&&Number.isFinite(this.engine.finishedAt)?this.engine.finishedAt+FINISHED_RETENTION:this.meta?.expiresAt;}
-  checkpoint() {
-    const state=JSON.stringify(this.engine.serialize({includePlayers:false,includeConversation:false}));
+  checkpoint(engine=this.engine) {
+    const state=JSON.stringify(engine.serialize({includePlayers:false,includeConversation:false}));
     const changed: [string,string][]=[];
-    const removed=[...this.savedPlayers.keys()].filter(id=>!this.engine.players.has(id));
+    const removed=[...this.savedPlayers.keys()].filter(id=>!engine.players.has(id));
     this.ctx.storage.transactionSync(()=>{
       this.ctx.storage.sql.exec('INSERT OR REPLACE INTO checkpoint(id,state,meta) VALUES(1,?,?)','null',JSON.stringify(this.meta));
       this.ctx.storage.sql.exec('DELETE FROM checkpoint_chunks');
       chunks(state).forEach((part,index)=>this.ctx.storage.sql.exec('INSERT INTO checkpoint_chunks(part,data) VALUES(?,?)',index,part));
       for(const id of removed){this.ctx.storage.sql.exec('DELETE FROM players WHERE id=?',id);this.ctx.storage.sql.exec('DELETE FROM player_chunks WHERE id=?',id);}
-      for(const id of this.engine.players.keys()){const encoded=this.writePlayer(id);if(encoded!==null)changed.push([id,encoded]);}
-      this.writeConversation();
+      for(const id of engine.players.keys()){const encoded=this.writePlayer(id,engine);if(encoded!==null)changed.push([id,encoded]);}
+      this.writeConversation(engine);
     });
     for(const id of removed)this.savedPlayers.delete(id);
     for(const [id,encoded]of changed)this.savedPlayers.set(id,encoded);
   }
-  writeConversation() {
+  writeConversation(engine=this.engine) {
     this.ctx.storage.sql.exec('DELETE FROM conversation_chunks');
-    chunks(JSON.stringify(this.engine.conversation.serialize())).forEach((part,index)=>this.ctx.storage.sql.exec('INSERT INTO conversation_chunks(part,data) VALUES(?,?)',index,part));
+    chunks(JSON.stringify(engine.conversation.serialize())).forEach((part,index)=>this.ctx.storage.sql.exec('INSERT INTO conversation_chunks(part,data) VALUES(?,?)',index,part));
   }
   saveConversation() {this.ctx.storage.transactionSync(()=>this.writeConversation());}
-  writePlayer(id) {
-    const player=this.engine.serializePlayer(id);
+  writePlayer(id,engine=this.engine) {
+    const player=engine.serializePlayer(id);
     if(!player)return null;
     const encoded=JSON.stringify(player);
     if(this.savedPlayers.get(id)===encoded)return null;
@@ -129,7 +129,7 @@ export class GiveawayRoom extends DurableObject<WorkerEnv> {
     }
     await this.ctx.storage.setAlarm(Math.max(Date.now()+10,next));
   }
-  imageInUse(ownerId,url){return !!this.engine&&this.meta?.ownerId===ownerId&&this.expiresAt()>Date.now()&&this.engine.quiz.questions.some(q=>q.image===url||q.options?.some(option=>option.image===url));}
+  imageInUse(ownerId,url){return !!this.engine&&this.meta?.ownerId===ownerId&&this.expiresAt()>Date.now()&&this.engine.usesImage(url);}
   async create(data) {
     if(this.creating)return {ok:true,created:false};
     this.creating=true;
@@ -155,13 +155,29 @@ export class GiveawayRoom extends DurableObject<WorkerEnv> {
       this.ensure();
       if(ownerId!==this.meta.ownerId)throw new HttpError(403,'This quiz belongs to another host.');
       if(this.engine.phase!=='finished')throw new HttpError(409,'Finish the quiz to save results.');
-      return {ok:true,report:{id:this.meta.reportId,quizId:this.meta.quizId,title:this.meta.title,results:this.engine.report()}};
+      return {ok:true,report:{id:this.engine.gameReportId??this.meta.reportId,quizId:this.meta.quizId,title:this.engine.title,
+        canReplay:!!this.engine.settings.game&&!this.engine.isSelfStudy,results:this.engine.report()}};
+    }catch(error){return rpcFailure(error);}
+  }
+  async replayGame(ownerId,reportId,mode) {
+    try {
+      this.ensure();
+      if(ownerId!==this.meta.ownerId)throw new HttpError(403,'This game belongs to another host.');
+      if((this.engine.gameReportId??this.meta.reportId)!==reportId)throw new HttpError(409,'The room has moved to another game.');
+      if(this.meta.expiresAt<=Date.now())throw new HttpError(409,'This room has expired. Open a new room to play again.');
+      const next=this.engine.replayGame(mode,this.env.SUPABASE_URL);
+      this.checkpoint(next);
+      this.engine=next;
+      this.media=new RoomMedia();
+      this.broadcast();
+      await this.schedule();
+      return {ok:true,game:{gameNumber:next.gameNumber}};
     }catch(error){return rpcFailure(error);}
   }
   available() {return !!this.engine&&!this.purging&&this.expiresAt()>Date.now();}
   getSummary(ownerId) {
     if(!this.engine||this.purging||this.engine.phase==='finished'||this.expiresAt()<=Date.now()||this.meta.ownerId!==ownerId)return null;
-    return {code:this.engine.code,roomId:this.meta.reportId,quizId:this.meta.quizId,title:this.meta.title,phase:this.engine.phase,participants:this.engine.participantCount,expires:this.meta.expiresAt,study:this.engine.isSelfStudy,mode:this.engine.mode,paused:this.engine.autoplay.status==='paused'};
+    return {code:this.engine.code,roomId:this.meta.reportId,quizId:this.meta.quizId,title:this.engine.title,phase:this.engine.phase,participants:this.engine.participantCount,expires:this.meta.expiresAt,study:this.engine.isSelfStudy,mode:this.engine.mode,paused:this.engine.autoplay.status==='paused'};
   }
   async closeRoom(ownerId,roomId,unfinishedOnly=false) {
     try{
@@ -212,7 +228,7 @@ export class GiveawayRoom extends DurableObject<WorkerEnv> {
     }catch(error){return json({error:error.message},error.status || 500);}
   }
   send(ws,body) {try{ws.send(typeof body==='string'?body:JSON.stringify(body));}catch{}}
-  sendState(ws,identity) {this.send(ws,{type:'state',state:this.engine.snapshot(identity.role==='host',this.engine.playerIdFor(identity),{media:identity.mediaVersion||false,conversation:identity.conversationVersion===1})});}
+  sendState(ws,identity) {this.send(ws,{type:'state',state:this.engine.snapshot(identity.role==='host',this.engine.playerIdFor(identity),{media:identity.mediaVersion||false,conversation:identity.conversationVersion===1,reportId:this.meta.reportId})});}
   sendConversation(ws,identity) {if(identity.conversationVersion===1)this.send(ws,{type:'conversation',state:this.engine.conversationSnapshot(identity)});}
   broadcastConversation(event) {
     if(!event||!this.engine||this.purging||this.expiresAt()<=Date.now())return;
@@ -243,7 +259,7 @@ export class GiveawayRoom extends DurableObject<WorkerEnv> {
     if(this.progressTimer)return;
     this.progressTimer=setTimeout(()=>{
       this.progressTimer=null;if(!this.engine||this.engine.phase!=='question')return;
-      const progress={...this.engine.progress(),questionId:this.engine.question?.id};
+      const progress={...this.engine.progress(),questionId:this.engine.questionRef};
       for(const host of this.hostSockets)this.send(host,progress);
     },50);
   }
@@ -252,7 +268,7 @@ export class GiveawayRoom extends DurableObject<WorkerEnv> {
   }
   broadcast() {
     if(!this.engine)return;
-    const message=snapshotBatch(this.engine,true);
+    const message=snapshotBatch(this.engine,true,this.meta.reportId);
     for(const ws of this.ctx.getWebSockets()){
       const identity=ws.deserializeAttachment();
       if(identity?.role && !identity.superseded && identity.roomId===this.meta.reportId)this.send(ws,message(identity));
@@ -290,6 +306,7 @@ export class GiveawayRoom extends DurableObject<WorkerEnv> {
       if(message.type==='chat_typing')return;
       this.engine.tick();
       await persistTransition();
+      if(this.engine!==observedEngine&&identity.role){if(this.engine)this.sendState(ws,identity);return;}
       if(!identity.role){
         const engine=this.engine,roomId=this.meta.reportId,authId=crypto.randomUUID();
         ws.serializeAttachment({...identity,authenticating:authId});

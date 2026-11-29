@@ -27,6 +27,39 @@ export function createFeaturesLiveActions(context: AppContext) {
     const backend = (...args) => context.backend(...args);
     const toast = (...args) => context.toast(...args);
     const csvFor = (...args) => context.csvFor(...args);
+    let savingReplay = false;
+    function openGameReplay() {
+        const replay = S.roomState?.replay;
+        if (S.room?.role !== 'host' || !S.connected || S.roomState?.phase !== 'finished' || !replay?.reportId) return;
+        modal('Play again', `<p>The detailed report is saved first. Everyone returns to the lobby with the same code.</p>
+            <div class="game-replay-choices">
+                <button type="button" class="btn${replay.remaining ? ' primary' : ''}" data-action="game-replay" data-mode="remaining" ${replay.remaining ? '' : 'disabled'}>Unasked questions <span>${replay.remaining}</span></button>
+                <button type="button" class="btn${replay.remaining ? '' : ' primary'}" data-action="game-replay" data-mode="all">All questions <span>${replay.all}</span></button>
+            </div><p class="small muted" id="game-replay-status" role="status"></p>`);
+    }
+    async function replayGame(button: HTMLButtonElement) {
+        const replay = S.roomState?.replay, code = S.room?.code, mode = button.dataset.mode;
+        if (savingReplay || !replay?.reportId || !code || S.room.role !== 'host' || !S.connected) return;
+        const dialog = button.closest('.modal');
+        const status = dialog?.querySelector('#game-replay-status');
+        const choices = [...(dialog?.querySelectorAll<HTMLButtonElement>('[data-action="game-replay"]') ?? [])];
+        savingReplay = true;
+        for (const choice of choices) choice.disabled = true;
+        if (status) status.textContent = 'Saving detailed results…';
+        try {
+            const result = await backend(`/api/rooms/${code}/replay`,{mode,reportId:replay.reportId});
+            if (S.room?.code === code) {
+                if (dialog?.isConnected) closeModal();
+                toast(`Game ${result.gameNumber} is ready. Detailed results saved.`);
+            }
+        } catch (error) {
+            if (S.roomState?.replay?.reportId === replay.reportId) throw error;
+        } finally {
+            savingReplay = false;
+            for (const choice of choices) choice.disabled = choice.dataset.mode === 'remaining' && !replay.remaining;
+            if (status) status.textContent = '';
+        }
+    }
     const competitionCommand = (type: string, values = {}) => {
         const questionId = S.roomState?.question?.id;
         return S.room?.role === 'host' && S.connected && questionId && send({type, questionId, ...values});
@@ -84,6 +117,8 @@ export function createFeaturesLiveActions(context: AppContext) {
             'room-media-skip': () => modal('Start without waiting?', '<p>Some players are still downloading images. Starting now may reduce their answer time.</p>', '<button class="btn primary" data-action="room-media-continue">Start anyway</button>'),
             'room-media-continue': () => { closeModal(); send({ type: 'media_skip' }); },
             'room-start': () => send({ type: 'start' }),
+            'game-replay-open': openGameReplay,
+            'game-replay': replayGame,
             'room-reveal': () => send({ type: 'reveal' }),
             'room-next': () => send({ type: 'next' }),
             'room-next-round': () => send({ type: 'next_round' }),

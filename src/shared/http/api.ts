@@ -1,6 +1,7 @@
 import {accountApi,accountUsage} from '../account/api.js';
 import {effectiveParticipants} from '../account/usage.js';
 import {saveAccountReport} from '../account/reports.js';
+import {unaskedQuestions} from '../quiz/replay.js';
 // Shared HTTP API. The same handlers run locally and in Cloudflare Workers.
 export class HttpError extends Error {
   declare status: number;
@@ -158,6 +159,18 @@ export async function handleApi(request, env, rooms) {
       const report=await rooms.report(code,user.id);
       const body=request.body&&request.headers.get('Content-Length')!=='0'?await readJson(request,1024):{};
       response=json(await saveAccountReport(env,rooms,user,token,{...report,code},body));
+    } else if (/^\/api\/rooms\/\d{6}\/replay$/.test(pathname) && request.method === 'POST') {
+      const token=bearer(request),user=await authenticate(env,token),code=pathname.split('/')[3];
+      const body=await readJson(request,1024);
+      if(!['all','remaining'].includes(body?.mode)||typeof body?.reportId!=='string'||
+          !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(body.reportId))throw new HttpError(400,'Choose which questions to play.');
+      const report=await rooms.report(code,user.id);
+      if(report.id!==body.reportId)throw new HttpError(409,'The room has moved to another game.');
+      if(!report.canReplay)throw new HttpError(409,'Finish a live game before playing again.');
+      if(body.mode==='remaining'&&!unaskedQuestions(report.results.questions,report.results.questionTimings).length)
+        throw new HttpError(409,'There are no unasked questions.');
+      await saveAccountReport(env,rooms,user,token,{...report,code},{detailed:true,reportId:body.reportId});
+      response=json({...(await rooms.replayGame(code,user.id,body.reportId,body.mode)),reportId:report.id});
     } else if (pathname === '/api/account/chat' && ['GET','POST'].includes(request.method)) {
       const user=await authenticate(env,bearer(request));
       if(request.method==='POST'){

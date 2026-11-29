@@ -23,6 +23,7 @@ export function resultLives(lives: number | undefined, max: number, elimination?
         const question = elimination?.question;
         return `<span class="result-eliminated">Eliminated${Number.isSafeInteger(question) && question > 0 ? ' · Q' + question : ''}</span>`;
     }
+    max = Math.max(lives,max);
     const compact = max > 5;
     const hearts = Array.from({length: compact ? 1 : max}, (_, index) =>
         `<span class="result-heart${index >= lives ? ' result-heart-empty' : ''}">${icon('heart', 14)}</span>`).join('');

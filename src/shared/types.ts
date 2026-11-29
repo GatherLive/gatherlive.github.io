@@ -4,6 +4,7 @@ import type {AvatarProfile} from './avatars/profile.js';
 export type QuestionType = 'single' | 'multi' | 'true_false' | 'short_answer' | 'poll' | 'order' | 'slider' | 'word_cloud' | 'open_ended' | 'pin' | 'slide';
 export type RoomPhase = 'lobby' | 'countdown' | 'question' | 'results' | 'reveal' | 'round_results' | 'finished';
 export type RoomMode = 'live' | 'self-study' | 'group-study';
+export type GameReplayMode = 'all' | 'remaining';
 export type ChatMode = 'off' | 'lobby' | 'breaks' | 'rounds';
 export interface Point { x: number; y: number }
 export interface AnswerRegion extends Point { shape: 'circle' | 'box'; width: number; height: number }
@@ -39,6 +40,11 @@ export interface Question {
   competition?: QuestionCompetition;
 }
 export interface QuizRound { id: string; title: string; reward: string; questionIds: string[] }
+export interface GameReplayQuestions {
+  order: string[];
+  rounds: QuizRound[];
+  inactive: Question[];
+}
 export interface ChatSettings { chatMode: ChatMode; chatReplies: boolean; chatReactions: boolean; chatMentions: boolean }
 export interface AutoplayOptions {
   questionWait: number;
@@ -73,6 +79,14 @@ export interface Quiz {
 }
 export interface PlayerAnswer { answer: AnswerValue; elapsed: number; correct: boolean; points: number; awarded: boolean; receivedAt?: number; reviewNote?: string }
 export interface Elimination { question: number; turn?: number }
+export interface GameLifeChange {
+  target: 'starting' | 'player' | 'team';
+  id?: string;
+  before: number;
+  after: number;
+  elimination?: Elimination;
+  afterElimination?: Elimination;
+}
 export interface RoomPlayer {
   id: string; name: string; resumeToken: string; score: number; overallScore: number;
   joinedAt: number; connected: boolean; answers: Record<string, PlayerAnswer>;

@@ -3,6 +3,7 @@ import type {RoomMode, RoomResultPlayer} from '../../../shared/types.js';
 import {$, esc, uid} from '../../core/dom.js';
 import {icon} from '../../core/icons.js';
 import {DEFAULT_REVEAL_DELAY, MAX_REVEAL_DELAY, validRevealDelay} from '../../core/live-game.js';
+import {createGameLifeSettings} from './life-settings.js';
 
 const MODES: Record<RoomMode, {label: string; description: string}> = {
     live: {label: 'Host only', description: 'Run the quiz for others.'},
@@ -20,6 +21,7 @@ export function backToRoomSettings() {
 
 export function createRoomSettings(context: AppContext) {
     const S = context.state;
+    const lives = createGameLifeSettings(context,backToRoomSettings);
     let timer: ReturnType<typeof setInterval> | null = null, pendingAt = 0;
     let pendingChange: {roomCode: string; enabled: boolean} | null = null;
     let changeTimeout: ReturnType<typeof setTimeout> | null = null;
@@ -58,6 +60,7 @@ export function createRoomSettings(context: AppContext) {
     }
     function updateRoomSettings(revealMode = S.roomState?.settings?.game?.reveal ?? 'all') {
         updateResultSettings();
+        lives.update();
         const canChangeReveal = S.connected && S.roomState?.phase !== 'finished';
         const reveal = $<HTMLSelectElement>('#room-game-reveal');
         if (reveal) {
@@ -105,12 +108,15 @@ export function createRoomSettings(context: AppContext) {
         const chat = st?.study ? '' : settingRow('chat-settings','chat','Chat settings');
         const results = resultPlayers() ? settingRow('room-just-for-fun','trophy','Just for fun','',!S.connected) : '';
         const autoplay = st?.autoplay ? settingRow('room-autoplay','clock','Autoplay','',!S.connected) : '';
+        const lifeCount = st?.lifeControls?.starting ?? 0;
+        const lifeSettings = st?.lifeControls ? settingRow('room-lives','heart','Lives',
+            lifeCount ? lifeCount + (st.phase === 'lobby' ? ' to start' : ' max') : 'Off',!S.connected) : '';
         const reveal = st?.settings?.game ? `<div class="field room-game-reveal"><label for="room-game-reveal">Answer reveal</label>
             <select id="room-game-reveal" aria-describedby="room-game-reveal-hint"><option value="all">All at once</option><option value="turns">One at a time</option><option value="auto">One at a time · automatic</option></select>
             <span class="hint" id="room-game-reveal-hint">Applies to the next reveal.</span></div>
             <div class="field room-game-reveal-interval"${st.settings.game.reveal === 'auto' ? '' : ' hidden'}><label for="room-game-reveal-delay">Automatic reveal interval (seconds)</label>
             <input type="number" id="room-game-reveal-delay" min="1" max="${MAX_REVEAL_DELAY}" step="1" inputmode="numeric" value="${st.settings.game.revealDelay ?? DEFAULT_REVEAL_DELAY}"></div>` : '';
-        context.modal('Settings', modes + autoplay + verification + chat + results + reveal);
+        context.modal('Settings', modes + autoplay + lifeSettings + verification + chat + results + reveal);
         const done=document.querySelector('.modal-actions [data-action="close-modal"]');if(done)done.textContent='Done';
         updateRoomSettings();
     }
@@ -134,7 +140,7 @@ export function createRoomSettings(context: AppContext) {
         search.disabled = roster.length < 8 && !query;
         search.closest('.field')?.toggleAttribute('hidden', search.disabled);
         const visible = roster.filter(player => player.name.normalize('NFKC').toLocaleLowerCase().includes(query))
-            .sort((a, b) => a.name.localeCompare(b.name));
+            .sort((a, b) => Number(b.justForFun) - Number(a.justForFun) || a.name.localeCompare(b.name));
         const rosterKey = JSON.stringify(visible.map(({id, name, connected}) => [id, name, connected]));
         if (list.dataset.roster !== rosterKey) {
             const scrollTop = list.scrollTop;
@@ -244,6 +250,7 @@ export function createRoomSettings(context: AppContext) {
         if (location.hash === destination) context.joinView(room.code);else location.replace(destination);
     }
     function receiveRoomSettings(data) {
+        if(lives.receive(data))return true;
         if (data.type === 'room_player_results_updated' || data.scope === 'room-player-results') {
             if (pendingResults?.id === data.requestId) {
                 if (data.type === 'error') context.toast(data.message || 'Could not save the change.', true);
@@ -278,15 +285,15 @@ export function createRoomSettings(context: AppContext) {
         }
         return false;
     }
-    function disposeRoomSettings() {if (timer) clearInterval(timer);clearChange();clearPendingResults();pendingMode?.finish('Reconnect to change the play mode.');timer = null;pendingAt = 0;S.joinChallenge = null;}
+    function disposeRoomSettings() {if (timer) clearInterval(timer);clearChange();clearPendingResults();lives.clear();pendingMode?.finish('Reconnect to change the play mode.');timer = null;pendingAt = 0;S.joinChallenge = null;}
     return {joinVerificationMarkup, updateRoomSettings, receiveRoomSettings, disposeRoomSettings,
-        actions: {'room-settings': roomSettings,'room-two-step':openVerification,'room-play-mode':openPlayMode,'room-just-for-fun':openResultSettings},
+        actions: {'room-settings': roomSettings,'room-two-step':openVerification,'room-play-mode':openPlayMode,'room-just-for-fun':openResultSettings,...lives.actions},
         inputs: [event => {
             if (!(event.target instanceof HTMLInputElement) || event.target.id !== 'room-result-player-search') return false;
             updateResultSettings();
             return true;
         }],
-        forms: {'room-mode-form':{submit:savePlayMode,errorTarget:'#room-mode-error'}}, changes: [event => {
+        forms: {'room-mode-form':{submit:savePlayMode,errorTarget:'#room-mode-error'},...lives.forms}, changes: [event => {
         if (event.target instanceof HTMLInputElement && event.target.dataset.resultPlayer) {
             saveResultPlayer(event.target.dataset.resultPlayer, event.target.checked);
             return true;

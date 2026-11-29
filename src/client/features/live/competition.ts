@@ -19,12 +19,12 @@ export function competitionMode(state: DataRecord) {
 export function roomLifeStatus(state: DataRecord) {
     const me = state.me, lives = me?.lives;
     if (!Number.isInteger(lives)) return '';
-    const key = state.code + '/' + me.id;
+    const key = state.code + '/' + (state.gameNumber ?? 1) + '/' + me.id;
     const before = previousLives?.key === key ? previousLives.count : lives;
     previousLives = {key, count: lives};
     if (me.eliminated || lives === 0)
         return '<span class="room-life-status is-eliminated" role="status">Eliminated</span>';
-    const max = Math.min(12, Number(state.competition?.lives) || lives);
+    const max = Math.min(12, Math.max(Number(state.competition?.lives) || 0, lives));
     const compact = max > 3;
     const hearts = Array.from({length: compact ? 1 : max}, (_, i) => {
         const empty = i >= lives;

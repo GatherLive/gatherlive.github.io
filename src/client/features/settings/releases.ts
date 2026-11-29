@@ -1,4 +1,9 @@
 export const RELEASES=[
+ {version:'1.8.0',date:'2026-11-29',title:'Live game replays',changes:[
+   'Replay all or unasked questions in the same room. Detailed results are saved before the next lobby opens.',
+   'Type starting lives and adjust lives during play with Undo and Redo.',
+   'Selected players appear first in Just for fun.'
+ ]},
  {version:'1.7.0',date:'2026-11-28',title:'Just for fun',changes:['Choose players who can take part without appearing in standings, reports or prize draws.','Change the selection in Room Settings until final results appear.']},
  {version:'1.6.0',date:'2026-11-27',title:'Answer review and final standings',changes:['Approve or reject answers in bulk, use quick replies, or import AI decisions.','See numbered elimination standings and scroll to spectator cards below players.','Keep enabled chat open for 15 minutes after the quiz.','Undo or redo avatar shuffles.']},
  {version:'1.5.0',date:'2026-11-27',title:'Live games and Autoplay',changes:['Play elimination and team games with avatars and live answer reveals.','Schedule and pause Autoplay, or practise solo and resume later.','See points and lives together in results and downloads.','Reuse question settings and undo or redo quiz edits.']},

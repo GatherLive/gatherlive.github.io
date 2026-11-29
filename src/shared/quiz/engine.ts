@@ -1,6 +1,7 @@
 import {makeJoinCode,sameJoinCode,JOIN_CODE_PERIOD} from '../rooms/join-verification.js';
 import {normalizeAvatar, type AvatarProfile} from '../avatars/profile.js';
-import type {Quiz, Question, GameSettings, RoomPhase, RoomMode, RoomPlayer, RoomResultPlayer, RoomIdentity, Standing, RoundResult, ImageAsset, MediaGate, RoomAutoplay, DataRecord, CompetitionSettings, CompetitionReview, CompetitionRow, CompetitionReason, TeamId} from '../types.js';
+import type {Quiz, Question, GameSettings, RoomPhase, RoomMode, RoomPlayer, RoomResultPlayer, RoomIdentity, Standing, RoundResult, ImageAsset, MediaGate, RoomAutoplay, DataRecord, CompetitionSettings, CompetitionReview, CompetitionRow, CompetitionReason, TeamId, GameReplayMode, GameReplayQuestions, GameLifeChange} from '../types.js';
+import {replayQuestions,unaskedQuestions} from './replay.js';
 import {createImagePlan, imageSource} from '../media/room-media.js';
 import {RoomConversation,chatSettings,CONVERSATION_COMMANDS,type ConversationPhase} from '../chat/conversation.js';
 import {AUTOPLAY_IDLE_MS, AUTOPLAY_IMAGE_WAIT_MS, AUTOPLAY_SLIDE_MS, ROOM_LIFETIME_MS, FINISHED_RETENTION_MS, defaultAutoplay, validAutoplayOptions} from '../rooms/autoplay.js';
@@ -33,6 +34,8 @@ const questionRule = (q: Question) => q?.competition?.mode ?? 'classic';
 const validGameReveal = (value: unknown) => value === 'all' || value === 'turns' || value === 'auto';
 const TEAM_IDS: TeamId[] = ['a','b'];
 const MAX_COMPETITION_PLAYERS = 500;
+const MAX_LIVES = 12;
+const LIFE_HISTORY_LIMIT = 50;
 const randomInt = (max) => {
   if (!Number.isInteger(max) || max < 1 || max > 0x100000000) throw new Error('Invalid random range');
   const limit = 0x100000000 - (0x100000000 % max);
@@ -159,7 +162,7 @@ function competitionFrom(raw: Partial<CompetitionSettings> | undefined, question
   if(raw==null)return special?{lives:3,livesReset:'game'}:undefined;
   if(typeof raw!=='object'||Array.isArray(raw))fail('INVALID_SETTINGS','Competition settings are invalid.');
   const {lives=0,livesReset='game',teams}=raw;
-  if(!Number.isSafeInteger(lives)||lives<0||lives>12||!['game','round'].includes(livesReset))fail('INVALID_SETTINGS','Choose 0–12 lives and a valid reset.');
+  if(!Number.isSafeInteger(lives)||lives<0||lives>MAX_LIVES||!['game','round'].includes(livesReset))fail('INVALID_SETTINGS','Choose 0–12 lives and a valid reset.');
   const result: CompetitionSettings={lives:special&&!lives?3:lives,livesReset};
   if(teams!=null){
     const {a,b,assignment,scoring,sharedLives=false}=teams;
@@ -253,6 +256,10 @@ export class RoomEngine {
   declare locked: boolean;
   declare players: Map<string, RoomPlayer>;
   declare justForFunPlayers: Map<string, TeamId | null>;
+  declare gameNumber: number;
+  declare gameReportId?: string;
+  declare replaySource?: GameReplayQuestions;
+  declare lifeHistory: {undo: GameLifeChange[]; redo: GameLifeChange[]};
   declare _names: Map<string, string>;
   declare _standings: Standing[] | null;
   declare _publicReveal: DataRecord | null;
@@ -327,6 +334,8 @@ export class RoomEngine {
     this.locked = false;
     this.players = new Map();
     this.justForFunPlayers = new Map();
+    this.gameNumber = 1;
+    this.lifeHistory = {undo:[],redo:[]};
     this._names = new Map();
     this._standings = null;
     this._publicReveal = null;
@@ -382,6 +391,10 @@ export class RoomEngine {
     this.locked = !!raw.locked;
     this.players = new Map((raw.players ?? []).map((p) => [p.id, { ...clone(p), overallScore: p.overallScore ?? p.score }]));
     this.justForFunPlayers = new Map(raw.justForFunPlayers ?? []);
+    this.gameNumber = raw.gameNumber ?? 1;
+    this.gameReportId = raw.gameReportId;
+    this.replaySource = clone(raw.replaySource ?? null) ?? undefined;
+    this.lifeHistory = clone(raw.lifeHistory ?? {undo:[],redo:[]});
     this._names = new Map([...this.players.values()].map((p) => [normalized(p.name), p.id]));
     this._standings = null;
     this._publicReveal = null;
@@ -398,7 +411,9 @@ export class RoomEngine {
       competitionRevealCount:this.competitionRevealCount,teamRoster:this.teamRoster,teamLives:this.teamLives
     }:{};
     const eligibility=this.justForFunPlayers.size?{justForFunPlayers:[...this.justForFunPlayers]}:{};
-    return clone({ version: 1, code: this.code, joinVerificationSecret: this.joinVerificationSecret, ownerId: this.ownerId, capacityLimit: this.capacityLimit, chatUnlocked: this.chatUnlocked, quiz: this.quiz, imagePlan: this.imagePlan, mediaGate:this.mediaGate, settings: this.settings, ...(includeConversation?{conversation:this.conversation.serialize()}:{}), phase: this.phase, phaseSince: this.phaseSince, autoplay: this.autoplay, mode: this.mode, hostPlayerId: this.hostPlayerId, ...(this.hostAvatar?{hostAvatar:this.hostAvatar}:{}), questionIndex: this.questionIndex, roundIndex: this.roundIndex, roundResults: this.roundResults, startedAt: this.startedAt, finishedAt: this.finishedAt, questionTimings: this.questionTimings, deadline: this.deadline, createdAt: this.createdAt, updatedAt: this.updatedAt, locked: this.locked, players: includePlayers ? [...this.players.values()] : [], winners: this.winners, drawnPlayerIds: [...this.drawnPlayerIds], draws: this.draws,...competition,...eligibility });
+    const replay=this.gameReportId?{gameNumber:this.gameNumber,gameReportId:this.gameReportId,replaySource:this.replaySource}:{};
+    const adjustments=this.lifeHistory.undo.length||this.lifeHistory.redo.length?{lifeHistory:this.lifeHistory}:{};
+    return clone({ version: 1, code: this.code, joinVerificationSecret: this.joinVerificationSecret, ownerId: this.ownerId, capacityLimit: this.capacityLimit, chatUnlocked: this.chatUnlocked, quiz: this.quiz, imagePlan: this.imagePlan, mediaGate:this.mediaGate, settings: this.settings, ...(includeConversation?{conversation:this.conversation.serialize()}:{}), phase: this.phase, phaseSince: this.phaseSince, autoplay: this.autoplay, mode: this.mode, hostPlayerId: this.hostPlayerId, ...(this.hostAvatar?{hostAvatar:this.hostAvatar}:{}), questionIndex: this.questionIndex, roundIndex: this.roundIndex, roundResults: this.roundResults, startedAt: this.startedAt, finishedAt: this.finishedAt, questionTimings: this.questionTimings, deadline: this.deadline, createdAt: this.createdAt, updatedAt: this.updatedAt, locked: this.locked, players: includePlayers ? [...this.players.values()] : [], winners: this.winners, drawnPlayerIds: [...this.drawnPlayerIds], draws: this.draws,...competition,...eligibility,...replay,...adjustments });
   }
   _limitCompetitionSeats() {
     const competition=this.settings.competition;
@@ -409,7 +424,8 @@ export class RoomEngine {
   }
   _checkPlayMode(mode: RoomMode) {
     if(mode==='live')return;
-    if(this.quiz.questions.some(q=>questionRule(q)==='avoid-host'))fail('INVALID_SETTINGS','Use Host only for questions with a secret host answer.');
+    const secret=(question: Question)=>questionRule(question)==='avoid-host';
+    if(this.quiz.questions.some(secret)||this.replaySource?.inactive.some(secret))fail('INVALID_SETTINGS','Use Host only for questions with a secret host answer.');
     if(mode==='self-study'&&this.settings.competition?.teams)fail('INVALID_SETTINGS','Use a live room for teams.');
   }
   get isSelfStudy() {return this.mode==='self-study';}
@@ -519,6 +535,50 @@ export class RoomEngine {
   }
   get participantCount() { return [...this.players.values()].filter(player => player.connected).length; }
   get question() { return this.quiz.questions[this.questionIndex] ?? null; }
+  get questionRef() {
+    const question = this.question;
+    return question && (this.gameReportId ? this.gameReportId + ':' + question.id : question.id);
+  }
+  get title() {
+    if(this.gameNumber===1)return this.quiz.title;
+    const suffix=` · Game ${this.gameNumber}`;
+    return Array.from(this.quiz.title).slice(0,120-suffix.length).join('').trimEnd()+suffix;
+  }
+  usesImage(url: string) {
+    const contains = (question: Question) => question.image===url || question.options?.some(option=>option.image===url);
+    return this.quiz.questions.some(contains)||this.replaySource?.inactive.some(contains)===true;
+  }
+  replayGame(mode: GameReplayMode, mediaOrigin?: string) {
+    if(this.phase!=='finished'||!this.settings.game||this.isSelfStudy)fail('INVALID_PHASE','Finish a live game before playing again.');
+    if(mode!=='all'&&mode!=='remaining')fail('INVALID_COMMAND','Choose which questions to play.');
+    const replay=replayQuestions(mode,this.quiz.questions,this.settings,this.questionTimings,this.replaySource);
+    if(!replay.questions.length)fail('INVALID_PHASE','There are no unasked questions.');
+    const next=new RoomEngine({
+      code:this.code,ownerId:this.ownerId,capacityLimit:this.capacityLimit,mediaOrigin,
+      quiz:{...this.quiz,questions:replay.questions},settings:{...this.settings,rounds:replay.rounds}
+    },null,{now:this.now});
+    next.gameNumber=this.gameNumber+1;
+    next.gameReportId=crypto.randomUUID();
+    next.replaySource=replay.source;
+    // The room retains its original expiry and players keep their resume credentials.
+    next.createdAt=this.createdAt;
+    next.mode=this.mode;
+    next.hostAvatar=this.hostAvatar;
+    next.hostPlayerId=this.hostPlayerId;
+    next.mediaHost=this.mediaHost;
+    next.locked=this.locked;
+    next.autoplay.options={...this.autoplay.options};
+    next.chatUnlocked=this.chatUnlocked;
+    next.conversation=new RoomConversation(next.settings,this.conversation.serialize(),{unlocked:this.chatUnlocked});
+    for(const player of this.players.values()){
+      const {id,name,resumeToken,connected,team,joinedAt,joinOrder,avatar,mediaVersion}=player;
+      next.restorePlayer({id,name,resumeToken,connected,team,joinedAt,joinOrder,avatar,mediaVersion,
+        score:0,overallScore:0,answers:{},lives:next.settings.competition?.lives||undefined});
+      if(this.justForFunPlayers.has(id))next.justForFunPlayers.set(id,team??null);
+      next.competitionJoinOrder=Math.max(next.competitionJoinOrder,joinOrder??0);
+    }
+    return next;
+  }
   _autoplayDeadline(now = this.now()) {
     if(this.autoplay.status!=='running')return null;
     if(this.phase==='lobby'){
@@ -679,6 +739,8 @@ export class RoomEngine {
     if(this.question&&Object.hasOwn(player.answers,this.question.id))this._answerCount--;
     this._names.delete(normalized(player.name));
     this.players.delete(player.id);
+    const affected=(edit: GameLifeChange)=>edit.id===player.id||edit.target==='team'&&edit.id===player.team;
+    if(this.lifeHistory.undo.some(affected)||this.lifeHistory.redo.some(affected))this._clearLifeHistory();
     if(this.justForFunPlayers.has(player.id)&&!(player.team&&this.competitionRoster?.has(player.id))&&
         !this.roundResults.some(round=>round.leaderboard.some(standing=>standing.id===player.id)))this.justForFunPlayers.delete(player.id);
     this.competitionEntrants.delete(player.id);
@@ -706,6 +768,101 @@ export class RoomEngine {
     const lives=this.settings.competition?.lives;
     if(!lives)return undefined;
     return this.teamLives&&player.team?this.teamLives[player.team]:player.lives??lives;
+  }
+  _livesRequired() {
+    const special = (question: Question) => questionRule(question)!=='classic';
+    return this.settings.competition?.teams?.scoring==='elimination'||
+      this.quiz.questions.some(special)||this.replaySource?.inactive.some(special)===true;
+  }
+  _clearLifeHistory() {
+    this.lifeHistory.undo.length=0;
+    this.lifeHistory.redo.length=0;
+  }
+  _lifeTargets() {
+    const players=[...this.players.values()].filter(player=>this.competitionRoster?.has(player.id));
+    return this.teamLives
+      ? TEAM_IDS.filter(team=>players.some(player=>player.team===team)).map(id=>({id,lives:this.teamLives[id]}))
+      : players.map(player=>({id:player.id,lives:this._lives(player)}));
+  }
+  _canApplyLifeChange(edit: GameLifeChange | undefined, undo: boolean) {
+    return !!edit&&(edit.target==='starting'||(undo?edit.before:edit.after)<=(this.settings.competition?.lives??0));
+  }
+  _applyLifeChange(edit: GameLifeChange, undo: boolean) {
+    const count=undo?edit.before:edit.after;
+    if(edit.target==='starting'){
+      const competition=this.settings.competition;
+      if(count||competition?.teams)this.settings.competition={...competition,lives:count,livesReset:competition?.livesReset??'game'};
+      else delete this.settings.competition;
+      this.teamLives=competition?.teams?.sharedLives?{a:count,b:count}:null;
+      for(const player of this.players.values()){
+        if(count)player.lives=count;
+        else delete player.lives;
+      }
+    }else{
+      const elimination=count===0?(undo?edit.elimination:edit.afterElimination):undefined;
+      const place = (player: RoomPlayer) => {
+        if(elimination)player.elimination=elimination;
+        else delete player.elimination;
+      };
+      if(edit.target==='team'){
+        this.teamLives[edit.id as TeamId]=count;
+        for(const player of this.players.values())if(player.team===edit.id&&this.competitionRoster?.has(player.id))place(player);
+      }else{
+        const player=this.players.get(edit.id);
+        player.lives=count;
+        place(player);
+      }
+    }
+    this._standings=null;
+    this._touch();
+  }
+  _updateGameLives(message: DataRecord) {
+    if(!this.settings.game||this.phase==='finished')fail('INVALID_PHASE','Lives can be changed in a live game before final results.');
+    const {undo,redo}=this.lifeHistory;
+    const requestId=typeof message.requestId==='string'&&message.requestId.length<=80?message.requestId:undefined;
+    const ack={type:'room_game_lives_updated',requestId};
+    if(message.action==='undo'||message.action==='redo'){
+      const reversing=message.action==='undo';
+      const edit=(reversing?undo:redo).at(-1);
+      if(!edit)fail('INVALID_PHASE','There is no life change to '+message.action+'.');
+      if(!this._canApplyLifeChange(edit,reversing))fail('INVALID_SETTINGS','Starting lives is the maximum for this game.');
+      this._applyLifeChange(edit,reversing);
+      (reversing?undo:redo).pop();
+      (reversing?redo:undo).push(edit);
+      return ack;
+    }
+    let edit: GameLifeChange;
+    if(message.action==='starting'){
+      if(this.phase!=='lobby')fail('INVALID_PHASE','Choose starting lives before the game starts.');
+      const after=message.lives;
+      const min=this._livesRequired()?1:0;
+      if(!Number.isSafeInteger(after)||after<min||after>MAX_LIVES)fail('INVALID_SETTINGS',`Choose ${min}–${MAX_LIVES} starting lives.`);
+      edit={target:'starting',before:this.settings.competition?.lives??0,after};
+    }else if(message.action==='add'||message.action==='remove'){
+      const max=this.settings.competition?.lives;
+      if(this.phase==='lobby'||!max)fail('INVALID_PHASE','Start a game with lives before adjusting a player’s count.');
+      const id=message.target;
+      const target=typeof id==='string'?this._lifeTargets().find(player=>player.id===id):undefined;
+      if(!target)fail('PLAYER_MISSING','Choose a player in this game.');
+      const added=message.action==='add';
+      if(added&&target.lives>=max)fail('INVALID_SETTINGS',`This game has a maximum of ${max} ${max===1?'life':'lives'}.`);
+      if(!added&&target.lives===0)fail('INVALID_SETTINGS','There are no lives left to remove.');
+      const team=!!this.teamLives;
+      const elimination=team?[...this.players.values()].find(player=>player.team===id&&player.elimination)?.elimination:this.players.get(id)?.elimination;
+      const after=target.lives+(added?1:-1);
+      const review=this.competitionReview;
+      const afterElimination=after===0?{
+        question:Math.max(1,this.questionIndex+1),
+        ...(review?.reveal==='turns'?{turn:review.revealed+1}:{})
+      }:undefined;
+      edit={target:team?'team':'player',id,before:target.lives,after,elimination,afterElimination};
+    }else fail('INVALID_COMMAND','Choose a life adjustment.');
+    if(edit.before===edit.after)return ack;
+    this._applyLifeChange(edit,false);
+    undo.push(edit);
+    if(undo.length>LIFE_HISTORY_LIMIT)undo.shift();
+    redo.length=0;
+    return ack;
   }
   _competitionReady() {
     if(!this.settings.competition?.teams)return true;
@@ -875,6 +1032,7 @@ export class RoomEngine {
   command(identity: RoomIdentity, message: DataRecord): DataRecord {
     this.tick();
     if (!message || typeof message !== 'object' || Array.isArray(message)) fail('INVALID_COMMAND', 'Command is invalid.');
+    if(message.gameNumber!==undefined&&message.gameNumber!==this.gameNumber)fail('INVALID_PHASE','The room has moved to another game.');
     if(message.type==='media_ready')return this._mediaReady(identity,message);
     if(message.type==='avatar_update')return this._updateAvatar(identity,message.avatar);
     if(CONVERSATION_COMMANDS.has(message.type)){
@@ -920,6 +1078,15 @@ export class RoomEngine {
       case 'room_player_results':
         if(identity.userId!==this.ownerId)fail('FORBIDDEN','Only the host can update who appears in results.');
         return this._updatePlayerEligibility(message);
+      case 'room_game_lives': {
+        if(identity.userId!==this.ownerId)fail('FORBIDDEN','Only the host can adjust lives.');
+        const result=this._updateGameLives(message);
+        if(this._allConnectedAnswered()){
+          this._clearLifeHistory();
+          this._reveal();
+        }
+        return result;
+      }
       case 'start':
         if (this.phase !== 'lobby') fail('INVALID_PHASE', 'This quiz has already started.');
         if(!this._competitionReady())fail('TEAMS_NOT_READY','Connect at least one player on each team.');
@@ -989,6 +1156,7 @@ export class RoomEngine {
       requestId:typeof message.requestId==='string'&&message.requestId.length<=80?message.requestId:undefined};
   }
   _queueQuestion(index) {
+    this._clearLifeHistory();
     this.competitionReview=null;
     if(this.settings.competition&&this.phase==='lobby'){
       this.competitionRoster=new Set([...this.players.values()].filter(player=>player.connected).map(player=>player.id));
@@ -1007,6 +1175,7 @@ export class RoomEngine {
     this._touch();
   }
   _activateQuestion() {
+    this._clearLifeHistory();
     this._setPhase('question');
     this.mediaGate=null;
     this.startedAt = this.now();
@@ -1050,6 +1219,7 @@ export class RoomEngine {
   _finish() {
     if(this.settings.competition)this.winners=this._competitionWinners(this._leaderboard(),this._winningTeams(true));
     this._setPhase('finished');
+    this._clearLifeHistory();
     this._standings=null;
     this._publicReveal=null;
     Object.assign(this.autoplay,{status:'off',pausedAt:null});
@@ -1063,7 +1233,7 @@ export class RoomEngine {
     const q = this.question;
     const receivedAt = this.now();
     if (this.deadline != null && receivedAt >= this.deadline) { this._reveal(); fail('QUESTION_CLOSED', 'This question is closed.'); }
-    if (message.questionId !== q.id) fail('WRONG_QUESTION', 'This answer belongs to a different question.');
+    if (message.questionId !== this.questionRef) fail('WRONG_QUESTION', 'This answer belongs to a different question.');
     if(!this._canAnswer(player))fail('SPECTATING','You are spectating this question.');
     if (Object.hasOwn(player.answers, q.id)) fail('ALREADY_ANSWERED', 'Your answer has already been received.');
     const answer = this._validateAnswer(q, message.answer);
@@ -1075,7 +1245,7 @@ export class RoomEngine {
     this._answerCount++;
     this._touch();
     if(this._allConnectedAnswered())this._reveal();
-    return { type: 'answer_ack', questionId: q.id, answered: true };
+    return { type: 'answer_ack', questionId: this.questionRef, answered: true };
   }
   _validateAnswer(q, raw) {
     const invalid = () => fail('INVALID_ANSWER', 'Choose a valid answer.');
@@ -1120,6 +1290,7 @@ export class RoomEngine {
   _deductLife(player: RoomPlayer, turn?: number) {
     const lives=this._lives(player);
     if(!lives)return false;
+    this._clearLifeHistory();
     const elimination=lives===1?{question:this.questionIndex+1,...(turn?{turn}:{})}:null;
     if(this.teamLives&&player.team){
       this.teamLives[player.team]=lives-1;
@@ -1226,7 +1397,7 @@ export class RoomEngine {
   }
   _reviewCommand(message: DataRecord) {
     const review=this.competitionReview;
-    if(this.phase!=='reveal'||!review||review.questionId!==message.questionId)fail('INVALID_PHASE','Open the current question’s review.');
+    if(this.phase!=='reveal'||!review||review.questionId!==this.question?.id||this.questionRef!==message.questionId)fail('INVALID_PHASE','Open the current question’s review.');
     if(message.type==='competition_apply'&&review.applied)return {type:'competition_updated'};
     if(review.applied)fail('INVALID_PHASE','This review is complete.');
 
@@ -1540,7 +1711,7 @@ export class RoomEngine {
     const answerCount = this.phase === 'question' && this.question ? activePlayers.filter(player => Object.hasOwn(player.answers, this.question.id)).length : this._answerCount;
     return { type: 'progress', answerCount, participantCount: activePlayers.length, ...(me ? { me } : {}) };
   }
-  snapshot(forHost = false, playerId = null, {media = false, conversation = false}: {media?: boolean | number; conversation?: boolean} = {}) {
+  snapshot(forHost = false, playerId = null, {media = false, conversation = false, reportId}: {media?: boolean | number; conversation?: boolean; reportId?: string} = {}) {
     const q = this.question;
     const finished = this.phase === 'finished';
     const showAnswerOptions=this.mode!=='live'||this.settings.showAnswerOptions;
@@ -1550,6 +1721,7 @@ export class RoomEngine {
     if (q && this.startedAt != null && ['question', 'reveal', 'finished'].includes(this.phase)) {
       const { correct, acceptedAnswers, target, explanation, tolerance, answerRegion, competition, ...publicQuestion } = q;
       question = clone(publicQuestion);
+      question.id=this.questionRef;
       if(competition){
         const {mode,reveal,publicAnswers}=competition;
         question.competition={mode,reveal,publicAnswers};
@@ -1577,12 +1749,24 @@ export class RoomEngine {
       return {...official,leaderboard:forHost?official.leaderboard:this.settings.showLeaderboard?official.leaderboard.slice(0,10):[]};
     });
     const showStandings = forHost || this.settings.showLeaderboard || this.phase === 'finished' && !this._ranksByElimination();
-    const result: DataRecord = { code: this.code, title: this.quiz.title, phase: this.phase, role: forHost ? 'host' : playerId ? 'player' : 'spectator', questionIndex: this.questionIndex, totalQuestions: this.quiz.questions.length, round: this._round(), roundResults: clone(roundResults), question, deadline: this.deadline, serverNow: this.now(), players, participantCount: activePlayers.length, leaderboard: showStandings ? clone(forHost ? this._leaderboard() : this._leaderboard().slice(0, 10)) : [], answerCount, settings: clone(this.settings), locked: this.locked, winners: clone(this.winners) };
+    const result: DataRecord = { code: this.code, title: this.title, gameNumber: this.gameNumber, phase: this.phase, role: forHost ? 'host' : playerId ? 'player' : 'spectator', questionIndex: this.questionIndex, totalQuestions: this.quiz.questions.length, round: this._round(), roundResults: clone(roundResults), question, deadline: this.deadline, serverNow: this.now(), players, participantCount: activePlayers.length, leaderboard: showStandings ? clone(forHost ? this._leaderboard() : this._leaderboard().slice(0, 10)) : [], answerCount, settings: clone(this.settings), locked: this.locked, winners: clone(this.winners) };
     const {status,startsAt,clockPaused,pausedAt,options,pauseReason}=this.autoplay;
     result.mode=this.mode;
     if(this.hostAvatar&&forHost)result.hostAvatar=this.hostAvatar;
     result.study=this.isSelfStudy;
     result.hostPlaying=forHost&&!!this.hostPlayerId;
+    if(forHost&&this.settings.game){
+      if(finished&&!this.isSelfStudy)result.replay={
+        reportId:this.gameReportId??reportId,
+        all:this.replaySource?.order.length??this.quiz.questions.length,
+        remaining:unaskedQuestions(this.quiz.questions,this.questionTimings).length
+      };
+      if(!finished)result.lifeControls={
+        starting:this.settings.competition?.lives??0,max:MAX_LIVES,required:this.phase==='lobby'&&this._livesRequired(),
+        shared:!!this.teamLives,undo:this._canApplyLifeChange(this.lifeHistory.undo.at(-1),true),redo:this._canApplyLifeChange(this.lifeHistory.redo.at(-1),false),
+        targets:this.phase!=='lobby'&&this.settings.competition?.lives?this._lifeTargets():[]
+      };
+    }
     if(forHost&&!this.isSelfStudy&&!finished){
       const resultPlayers: RoomResultPlayer[] = [...this.players.values()].map(({id,name,connected})=>({id,name,connected,justForFun:this.justForFunPlayers.has(id)}));
       result.resultPlayers=resultPlayers;
@@ -1665,7 +1849,7 @@ export class RoomEngine {
     const players=[...this.players.values()].filter(player=>!this.justForFunPlayers.has(player.id))
       .map(p=>({id:p.id,name:p.name,joinedAt:p.joinedAt,connected:p.connected,score:p.score,overallScore:p.overallScore??p.score,answers:p.answers,...this._playingFields(p)}));
     const roundResults=this.roundResults.map(round=>this._roundForResults(round));
-    return clone({ code: this.code, title: this.quiz.title, createdAt: this.createdAt, finishedAt: this.finishedAt, settings: this.settings, ...(competition?.lives>0?{hasPoints:this._hasResultPoints()}:{}), leaderboard, overallLeaderboard, roundResults, winners: this.winners, draws: this.draws, detailVersion: 1, participantCount:players.length, questionTimings:this.questionTimings, questions: this.quiz.questions, players,...(competition?{competition}:{}) });
+    return clone({ code: this.code, title: this.title, createdAt: this.createdAt, finishedAt: this.finishedAt, settings: this.settings, ...(competition?.lives>0?{hasPoints:this._hasResultPoints()}:{}), leaderboard, overallLeaderboard, roundResults, winners: this.winners, draws: this.draws, detailVersion: 1, participantCount:players.length, questionTimings:this.questionTimings, questions: this.quiz.questions, players,...(competition?{competition}:{}) });
 
   }
 }

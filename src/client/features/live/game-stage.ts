@@ -72,7 +72,7 @@ export function gameStageMarkup(state: DataRecord) {
     const players = online.filter(player => !isSpectator(player));
     const spectators = online.filter(isSpectator);
     const latest = revealInTurns ? visibleAnswers.at(-1) : undefined;
-    const key = `${state.code}/${state.questionIndex ?? 'lobby'}`;
+    const key = `${state.code}/${state.gameNumber ?? 1}/${state.questionIndex ?? 'lobby'}`;
     const previous = lastFrame?.key === key ? lastFrame : undefined;
     const maximum = Number(competition?.lives) || 0;
     const charged = new Set(visibleAnswers.filter(row => row.lostLife).map(row => row.playerId));
@@ -139,6 +139,7 @@ function playerMarkup(state: DataRecord, player: StagePlayer, {row, reason, live
 }
 
 function playerLives(lives: number, maximum: number, loss: boolean) {
+    maximum = Math.max(lives,maximum);
     const compressed = maximum > 5;
     const hearts = Array.from({length: compressed ? 1 : maximum}, (_, index) => {
         const empty = lives <= index;

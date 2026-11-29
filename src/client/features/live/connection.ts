@@ -239,6 +239,13 @@ export function createFeaturesLiveConnection(context: AppContext) {
                     firstState = false;
                 }
                 const previousId = S.roomState?.question?.id, newId = data.state?.question?.id, previousPhase = S.roomState?.phase;
+                const newGame = S.roomState && (S.roomState.gameNumber ?? 1) !== (data.state.gameNumber ?? 1);
+                if (newGame) {
+                    if ($('.modal')) closeModal();
+                    S.joinChallenge = null;
+                    S.images?.close();
+                    S.images = new RoomImages(roomOrigin, room.code);
+                }
                 if ($('.image-modal') && (previousId !== newId || previousPhase !== data.state.phase))
                     closeModal();
                 if (previousPhase === 'lobby' && data.state.phase !== 'lobby' && document.querySelector('.avatar-picker, .avatar-credit-list')) closeModal();
@@ -267,7 +274,7 @@ export function createFeaturesLiveConnection(context: AppContext) {
                     syncClock();
                     S.syncTimers = [setTimeout(syncClock, 350), setTimeout(syncClock, 1000)];
                 }
-                if (previousId !== newId) {
+                if (newGame || previousId !== newId) {
                     S.selection = null;
                     S.pin = null;
                     S.order = data.state.question?.options?.map(o => o.id) || [];
@@ -413,7 +420,7 @@ export function createFeaturesLiveConnection(context: AppContext) {
             if (!quiet) toast('Waiting for your connection to return.', true);
             return false;
         }
-        S.ws.send(JSON.stringify(command));
+        S.ws.send(JSON.stringify({...command, gameNumber:S.roomState?.gameNumber}));
         return true;
     }
     async function copyRoomText(value: string, label: string, confirmation: string) {

@@ -32,18 +32,18 @@ export async function authorize(engine,meta,env,message,verification?: {check?: 
   return {identity:{role:'player',playerId:result.playerId,...conversation,...([1,2].includes(message.mediaVersion)?{mediaVersion:message.mediaVersion}:{})},welcome:{type:'welcome',role:'player',...result,...([1,2].includes(message.mediaVersion)?{imageManifest:engine.imageManifest()}:{})},freshPlayer};
 }
 export function safeError(error, command?: DataRecord) {
-  const scope=command?.type==='autoplay'?'autoplay':command?.type==='room_mode'?'room-mode':command?.type==='room_player_results'?'room-player-results':null;
+  const scope=command?.type==='autoplay'?'autoplay':command?.type==='room_mode'?'room-mode':command?.type==='room_player_results'?'room-player-results':command?.type==='room_game_lives'?'room-game-lives':null;
   const reference=scope&&typeof command.requestId==='string'&&command.requestId.length<=80;
   return {type:'error',...(error.name === 'EngineError' ? {code: error.code} : {}),message:error.status || error.name === 'EngineError' ? error.message : 'The room could not complete that action. Please retry.',...(reference?{scope,requestId:command.requestId}:{})};
 }
 /** Share expensive public state construction, keeping each participant's answer separate. */
-export function snapshotBatch(engine, encoded = false) {
+export function snapshotBatch(engine, encoded = false, reportId?: string) {
   const cache = new Map<string, DataRecord>();
   const messages = new Map<string,string>();
   return (identity: RoomIdentity) => {
     const key = `${identity.role === 'host'}:${identity.mediaVersion || 0}:${identity.conversationVersion === 1}`;
     let common = cache.get(key);
-    if (!common) {common = engine.snapshot(identity.role === 'host', null, {media: identity.mediaVersion || false, conversation: identity.conversationVersion === 1});common.role=identity.role==='host'?'host':'player';cache.set(key, common);}
+    if (!common) {common = engine.snapshot(identity.role === 'host', null, {media: identity.mediaVersion || false, conversation: identity.conversationVersion === 1, reportId});common.role=identity.role==='host'?'host':'player';cache.set(key, common);}
     const me = engine._me(engine.playerIdFor(identity));
     if(encoded){
       let text=messages.get(key);if(!text){text=JSON.stringify({type:'state',state:common});messages.set(key,text);}

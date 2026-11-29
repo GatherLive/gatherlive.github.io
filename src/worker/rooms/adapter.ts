@@ -53,5 +53,6 @@ export function roomAdapter(env: WorkerEnv){return {
     unwrapRpc(await env.ROOMS.getByName(code).closeRoom(ownerId,roomId,unfinishedOnly));
   },
   async report(code,ownerId){return unwrapRpc(await env.ROOMS.getByName(code).getReport(ownerId),'report');},
+  async replayGame(code,ownerId,reportId,mode){return unwrapRpc(await env.ROOMS.getByName(code).replayGame(ownerId,reportId,mode),'game');},
   async purgeOwner(ownerId){const index=env.ACCOUNTS.getByName(ownerId);const rooms=await index.beginDelete();await Promise.all(rooms.map(r=>env.ROOMS.getByName(r.code).purge(ownerId)));if(env.CHAT_CODE_PEPPER){const key=await chatOwnerKey(env,ownerId),registry=env.ACCOUNTS.getByName(CHAT_ACCESS_REGISTRY);await registry.revokeChatAccess(key);await registry.eraseChatApplication(key);}await index.clear();}
 };}

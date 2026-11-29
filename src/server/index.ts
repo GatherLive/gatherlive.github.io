@@ -67,14 +67,15 @@ for(const name of await readdir(stateDir)){
     rooms.set(name.slice(0,6),room);
   }catch{console.error('Could not restore one local room.');}
 }
-async function persist(room){
-  const path=join(stateDir,`${room.engine.code}.json`);
+async function persist(room,engine=room.engine){
+  const path=join(stateDir,`${engine.code}.json`);
   if(room.closed)return;
   const revision=crypto.randomUUID();
-  await writeFile(`${path}.tmp`,JSON.stringify({revision,meta:room.meta,state:room.engine.serialize()}),{mode:0o600});
+  await writeFile(`${path}.tmp`,JSON.stringify({revision,meta:room.meta,state:engine.serialize()}),{mode:0o600});
   await rename(`${path}.tmp`,path);
   room.revision=revision;
-  await writeFile(join(stateDir,`${room.engine.code}.journal`),'',{mode:0o600});
+  // A checkpoint already committed at rename. Old journal entries carry a different revision.
+  await writeFile(join(stateDir,`${engine.code}.journal`),'',{mode:0o600}).catch(()=>{});
 }
 async function persistPlayer(room,id){
   if(room.closed)return;
@@ -88,7 +89,7 @@ async function persistConversation(room){
   await rename(`${path}.tmp`,path);
 }
 function send(ws,message){if(ws.readyState===1){if(ws.bufferedAmount>1024*1024){ws.close(1013,'Connection too slow; reconnect.');return;}ws.send(typeof message==='string'?message:JSON.stringify(message));}}
-function sendState(room,ws,identity){send(ws,{type:'state',state:room.engine.snapshot(identity.role==='host',room.engine.playerIdFor(identity),{media:identity.mediaVersion||false,conversation:identity.conversationVersion===1})});}
+function sendState(room,ws,identity){send(ws,{type:'state',state:room.engine.snapshot(identity.role==='host',room.engine.playerIdFor(identity),{media:identity.mediaVersion||false,conversation:identity.conversationVersion===1,reportId:room.meta.reportId})});}
 function sendConversation(room,ws,identity){if(identity.conversationVersion===1)send(ws,{type:'conversation',state:room.engine.conversationSnapshot(identity)});}
 function broadcastConversation(room,event){
   if(!event||room.closed||roomExpires(room)<=Date.now())return;
@@ -112,10 +113,10 @@ function updateTyping(room,ws,identity,message){
 }
 function broadcastProgress(room){
   if(room.progressTimer)return;
-  room.progressTimer=setTimeout(()=>{room.progressTimer=null;if(room.closed||room.engine.phase!=='question')return;for(const [ws,id]of room.clients)if(id.role==='host'&&!id.superseded)send(ws,{...room.engine.progress(),questionId:room.engine.question?.id});},50);
+  room.progressTimer=setTimeout(()=>{room.progressTimer=null;if(room.closed||room.engine.phase!=='question')return;for(const [ws,id]of room.clients)if(id.role==='host'&&!id.superseded)send(ws,{...room.engine.progress(),questionId:room.engine.questionRef});},50);
 }
 function broadcastMediaProgress(room){if(room.mediaProgressTimer)return;room.mediaProgressTimer=setTimeout(()=>{room.mediaProgressTimer=null;if(room.closed||room.engine.phase!=='countdown')return;for(const [ws,id] of room.clients)if(id.role==='host'&&!id.superseded)send(ws,{type:'media_progress',...room.engine.mediaStatus()});},100);}
-function broadcast(room){if(room.closed)return;const message=snapshotBatch(room.engine,true);for(const [ws,identity] of room.clients)if(identity.role&&!identity.superseded)send(ws,message(identity));}
+function broadcast(room){if(room.closed)return;const message=snapshotBatch(room.engine,true,room.meta.reportId);for(const [ws,identity] of room.clients)if(identity.role&&!identity.superseded)send(ws,message(identity));}
 function joinBroadcast(room){if(!room.closed&&!room.joinTimer)room.joinTimer=setTimeout(()=>{room.joinTimer=null;broadcast(room);},100);}
 function serial(room,work){const task=room.queue.then(work);room.queue=task.catch(()=>{});return task;}
 async function purge(code){
@@ -157,7 +158,7 @@ const adapter={
    try{await serial(room,()=>persist(room));return code;}catch(error){await serial(room,()=>purge(code));throw error;}
   }throw new HttpError(503,'No room code available; retry.');
  },
- async list(ownerId){return [...rooms].filter(([,r])=>!r.closed&&r.engine.phase!=='finished'&&r.meta.ownerId===ownerId&&roomExpires(r)>Date.now()).map(([code,r])=>({code,roomId:r.meta.reportId,quizId:r.meta.quizId,title:r.meta.title,phase:r.engine.phase,participants:r.engine.participantCount,expires:r.meta.expiresAt,study:r.engine.isSelfStudy,mode:r.engine.mode,paused:r.engine.autoplay.status==='paused'})).sort((a,b)=>b.expires-a.expires);},
+ async list(ownerId){return [...rooms].filter(([,r])=>!r.closed&&r.engine.phase!=='finished'&&r.meta.ownerId===ownerId&&roomExpires(r)>Date.now()).map(([code,r])=>({code,roomId:r.meta.reportId,quizId:r.meta.quizId,title:r.engine.title,phase:r.engine.phase,participants:r.engine.participantCount,expires:r.meta.expiresAt,study:r.engine.isSelfStudy,mode:r.engine.mode,paused:r.engine.autoplay.status==='paused'})).sort((a,b)=>b.expires-a.expires);},
  async close(code,ownerId,roomId,{unfinishedOnly=false}={}){
   const room=rooms.get(code);if(!room||room.closed||roomExpires(room)<=Date.now())throw new HttpError(404,'Quiz not found or expired.');
   await serial(room,async()=>{
@@ -168,10 +169,34 @@ const adapter={
    await purge(code);
   });
  },
- async report(code,ownerId){const r=rooms.get(code);if(!r||r.closed||roomExpires(r)<=Date.now())throw new HttpError(404,'Room not found.');if(r.meta.ownerId!==ownerId)throw new HttpError(403,'This room belongs to another host.');if(r.engine.phase!=='finished')throw new HttpError(409,'Finish the quiz first.');return {id:r.meta.reportId,quizId:r.meta.quizId,title:r.meta.title,results:r.engine.report()};},
+ async report(code,ownerId){
+   const r=rooms.get(code);
+   if(!r||r.closed||roomExpires(r)<=Date.now())throw new HttpError(404,'Room not found.');
+   if(r.meta.ownerId!==ownerId)throw new HttpError(403,'This room belongs to another host.');
+   if(r.engine.phase!=='finished')throw new HttpError(409,'Finish the quiz first.');
+   return {id:r.engine.gameReportId??r.meta.reportId,quizId:r.meta.quizId,title:r.engine.title,
+     canReplay:!!r.engine.settings.game&&!r.engine.isSelfStudy,results:r.engine.report()};
+ },
+ async replayGame(code,ownerId,reportId,mode){
+   const room=rooms.get(code);
+   if(!room)throw new HttpError(404,'Room not found.');
+   return serial(room,async()=>{
+     if(room.closed||roomExpires(room)<=Date.now())throw new HttpError(404,'Room not found.');
+     if(room.meta.ownerId!==ownerId)throw new HttpError(403,'This game belongs to another host.');
+     if((room.engine.gameReportId??room.meta.reportId)!==reportId)throw new HttpError(409,'The room has moved to another game.');
+     if(room.meta.expiresAt<=Date.now())throw new HttpError(409,'This room has expired. Open a new room to play again.');
+     if((deletingOwners.get(ownerId)||0)>Date.now())throw new HttpError(409,'Account deletion is in progress.');
+     const next=room.engine.replayGame(mode,env.SUPABASE_URL);
+     await persist(room,next);
+     room.engine=next;
+     room.media=new RoomMedia();
+     broadcast(room);
+     return {gameNumber:next.gameNumber};
+   });
+ },
  async purgeOwner(ownerId){deletingOwners.set(ownerId,Date.now()+120000);await eraseRetiredProgress(ownerId);for(const [code,r] of rooms)if(r.meta.ownerId===ownerId)await serial(r,()=>purge(code));if(env.CHAT_CODE_PEPPER){const key=await chatOwnerKey(env,ownerId);if(accessStore.account(key)||accessStore.attempt(key))await updateAccess(()=>accessStore.revoke(key));await site.eraseApplication(ownerId);}}
 };
-Object.assign(adapter,{recordHosted:usage.recordHosted,hosted:usage.hosted,usage:usage.usage,accountMutation:usage.accountMutation,applyUsage:usage.applyUsage,eraseUsage:usage.erase,imageInUse:async(ownerId,url)=>[...rooms.values()].some(room=>!room.closed&&room.meta.ownerId===ownerId&&roomExpires(room)>Date.now()&&room.engine.quiz.questions.some(q=>q.image===url||q.options?.some(o=>o.image===url)))});
+Object.assign(adapter,{recordHosted:usage.recordHosted,hosted:usage.hosted,usage:usage.usage,accountMutation:usage.accountMutation,applyUsage:usage.applyUsage,eraseUsage:usage.erase,imageInUse:async(ownerId,url)=>[...rooms.values()].some(room=>!room.closed&&room.meta.ownerId===ownerId&&roomExpires(room)>Date.now()&&room.engine.usesImage(url))});
 const apiAdapter=pooledRooms(env,adapter);
 const relayNonces=new Map<string,number>();
 function claimRelay(nonce){const now=Date.now();for(const [key,at]of relayNonces)if(now-at>60000)relayNonces.delete(key);if(relayNonces.has(nonce)||relayNonces.size>=10000)return false;relayNonces.set(nonce,now);return true;}
@@ -223,8 +248,9 @@ const server=http.createServer(async(req,res)=>{
      catch(error){const response=json({error:error.message},error.status||503);if(error.status===429)response.headers.set('Retry-After','60');return nodeResponse(res,responseHeaders(request,env,response));}
      const room=rooms.get(image[1]);
      if(!room||room.closed||roomExpires(room)<=Date.now())return nodeResponse(res,json({error:'Quiz not found.'},404));
-     const response=await room.media.response(room.engine,env,image[2],!!image[3]);
-     if(room.closed)return nodeResponse(res,json({error:'Quiz not found.'},404));
+     const engine=room.engine;
+     const response=await room.media.response(engine,env,image[2],!!image[3]);
+     if(room.closed||room.engine!==engine)return nodeResponse(res,json({error:'Quiz not found.'},404));
      return nodeResponse(res,responseHeaders(request,env,mediaRange(response,request)));
    }
    return nodeResponse(res,await handleApi(request,env,apiAdapter));
