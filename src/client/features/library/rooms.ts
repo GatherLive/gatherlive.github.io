@@ -9,13 +9,16 @@ export function createFeaturesLibraryRooms(context: AppContext) {
     const closeModal = (...args) => context.closeModal(...args);
     const toast = (...args) => context.toast(...args);
     async function loadOpenRooms(update = true) {
+        const owner=context.activeUser()?.id;
         try {
             const data = await backend('/api/rooms', null, 'GET');
+            if(owner!==context.activeUser()?.id)return false;
             if(data?.hosted){S.hostedQuizzes||={};for(const [id,row]of Object.entries(data.hosted as Record<string,{lastHostedAt: number}>))if((row.lastHostedAt||0)>(S.hostedQuizzes[id]?.lastHostedAt||0))S.hostedQuizzes[id]=row;}
             S.openRooms = (Array.isArray(data?.rooms) ? data.rooms : []).filter(isOpenRoom);
             S.roomsError = '';
         }
         catch (error) {
+            if(owner!==context.activeUser()?.id)return false;
             S.openRooms = [];
             S.roomsError = error.message;
         }

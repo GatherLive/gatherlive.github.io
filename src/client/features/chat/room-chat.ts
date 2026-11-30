@@ -266,7 +266,9 @@ export class RoomChat {
     backToRoomSettings();
   }
   composeAnnouncement() {
-    this.modal('Announcement',`<form id="announcement-form"><div class="field"><label class="sr-only" for="announcement-text">Announcement</label><textarea id="announcement-text" maxlength="240" placeholder="Quiz starting in {20} minutes" required>${esc(this.announcement?.text||'')}</textarea><span class="hint">Use {time}. Example: Quiz starting in {20} minutes · 1–60 mins</span></div><div id="form-error" role="alert"></div><button class="btn primary full" type="submit">Send to everyone</button></form>`,this.announcement?'<button class="quiet-button" data-action="announcement-clear">Remove announcement</button>':'');
+    const room=this.state().roomState;
+    const hint=room?.extendedHosting ? 'Quiz starts in {3d} · Up to 7 days, within the room’s expiry' : 'Quiz starting in {20} minutes · 1–60 mins';
+    this.modal('Announcement',`<form id="announcement-form"><div class="field"><label class="sr-only" for="announcement-text">Announcement</label><textarea id="announcement-text" maxlength="240" placeholder="Quiz starting in {20} minutes" required>${esc(this.announcement?.text||'')}</textarea><span class="hint">${hint}</span></div>${room?.phase==='lobby'?`<label class="room-setting-row" for="announcement-remove-on-start"><span>Remove when the quiz starts</span><input type="checkbox" id="announcement-remove-on-start" role="switch"${this.announcement?.removeOnStart?' checked':''}></label>`:''}<div id="form-error" role="alert"></div><button class="btn primary full" type="submit">Send to everyone</button></form>`,this.announcement?'<button class="quiet-button" data-action="announcement-clear">Remove announcement</button>':'');
   }
   handleAction(action,element) {
     if(action==='chat-mention-select'){this.mentions.choose(element.dataset.id);return true;}
@@ -295,7 +297,7 @@ export class RoomChat {
     else if(['chat-toggle','chat-show'].includes(action))document.querySelector<HTMLElement>('.chat-panel')?.focus({preventScroll:true});
     return true;
   }
-  async submit(form) {
+  async submit(form: HTMLFormElement) {
     if(form.id==='chat-form'){
       if(this.sending||!this.state().connected||!this.draft.trim())return;
       this.typing.stop();
@@ -305,7 +307,7 @@ export class RoomChat {
     }else if(form.id==='chat-unlock-form'){
       await this.request('chat_unlock',{code:document.querySelector<HTMLInputElement>('#chat-unlock-code').value});this.closeModal();this.settings();
     }else if(form.id==='announcement-form'){
-      await this.request('announce',{text:document.querySelector<HTMLTextAreaElement>('#announcement-text').value});this.closeModal();
+      await this.request('announce',{text:form.querySelector<HTMLTextAreaElement>('#announcement-text').value,removeOnStart:form.querySelector<HTMLInputElement>('#announcement-remove-on-start')?.checked===true});this.closeModal();
     }else if(form.id==='chat-settings-form'){
       await this.request('chat_settings',{settings:{chatMode:document.querySelector<HTMLSelectElement>('#live-chat-mode').value,chatReplies:document.querySelector<HTMLInputElement>('#live-chat-replies').checked,chatReactions:document.querySelector<HTMLInputElement>('#live-chat-reactions').checked,chatMentions:document.querySelector<HTMLInputElement>('#live-chat-mentions').checked}});this.closeModal();
     }

@@ -156,6 +156,8 @@ Each round has its own winner and leaderboard. In a standard quiz, the host can 
 
 Choose **Live game** under **Game settings › Game type** to give everyone an avatar on the player stage. Edit your avatar from the top-right corner of the lobby. **Credits** opens the artwork sources, and **Back to room** returns to the lobby.
 
+Choose **Explore avatars** below **Style** to preview styles before selecting one. Search by name or filter by category.
+
 Names and answers appear after submissions close. Choose **All at once**, **One at a time**, or **One at a time · automatic** under **Answer reveal**. Set an interval of 1–30 seconds in quiz or room settings, and use **Pause auto reveal** to resume manual turns. Both players lose a life when their matching answers are revealed.
 
 During play the header shows your remaining hearts. Tap the room code to copy it. Scroll past the active players to see spectator cards in the same list. In elimination games, numbered final standings put survivors first, followed by the players eliminated last. Players eliminated together share a rank. **Detailed results** and downloads include the final ranks.
@@ -264,6 +266,8 @@ Use **Remove announcement** to delete it.
 
 For a live countdown, write **Quiz starting in {20} minutes**. The number in braces becomes a clock for everyone. Use one whole number from **1 to 60** per announcement. The countdown keeps its original end time after reconnecting, stops at zero, and does not start the quiz automatically.
 
+In an extended room, use a duration such as **{3d}** for three days or **{12h}** for twelve hours. Countdown deadlines stay within the room’s expiry. Turn on **Remove when the quiz starts** to clear a lobby announcement at the start of play.
+
 ### After the Quiz
 
 Host can:
@@ -296,7 +300,7 @@ To delete a saved report, open **My quizzes › Results**, use its delete button
 and confirm **Delete results**.
 
 Unsaved results are deleted **15 minutes** after the quiz ends.
-Ended rooms clear after **15 minutes**. Abandoned rooms expire after **24 hours**.
+Ended rooms clear after **15 minutes**. Unfinished rooms normally expire after **24 hours**. Extended rooms can stay open for up to **seven days**.
 
 From **My quizzes › Open rooms**, the host can rejoin, close one room, or close all rooms.
 
@@ -323,11 +327,13 @@ After the quiz, participants see the leaderboard if the host allows it.
 
 ## Live room tools
 
-Open **Room Settings › Autoplay** to start now, after a delay, or at a time within 24 hours of opening the room. The start countdown appears to the left of Chat. Under **Timing**, set the wait between questions and rounds and the question countdown. The default wait between questions is five seconds. **Finish when everyone answers** reveals the answer during manual play or Autoplay. Round results stay up for at least five seconds and are available at the end.
+Open **Room Settings › Autoplay** to start now, after a delay, or in the next 24 hours before the room expires. The start countdown appears to the left of Chat. Under **Timing**, set the wait between questions and rounds and the question countdown. The default wait between questions is five seconds. **Finish when everyone answers** reveals the answer during manual play or Autoplay. Round results stay up for at least five seconds and are available at the end.
 
 Autoplay pauses when everyone disconnects or after five minutes without an answer once the quiz starts. Reopen the room and choose **Resume Autoplay** or take over with manual controls.
 
-Pause or resume Autoplay in room Settings. **Use manual controls** turns automatic progression off. **Remember timing on this device** reuses your choices in future rooms.
+Pause or resume Autoplay in room Settings. **Stop Autoplay** returns control to the host. **Remember timing on this device** reuses your choices in future rooms.
+
+On an eligible account, open **Room Settings › Schedule hosting** while the room is in the lobby. Choose how long to keep the room open, up to seven days from opening. The room code and invite link stay the same. Start the quiz when your group is ready.
 
 Open a room with **Host**, then choose **Settings › Play mode** before starting. **Host only** runs the quiz for others. **Group play** lets you answer too. Share the room code to invite friends.
 
@@ -350,7 +356,7 @@ Open **Settings** from the header:
 - **Account settings**: change your password, manage room chat access, sign out or delete your account.
 - **Usage**: see uploaded images, saved quizzes and detailed results. Default limits are **200 images**, **100 quizzes**, **200 detailed results** and **500 participants per quiz**. Delete old data to reduce usage. Each **Delete all** action requires typing `DELETE`. Deleting all images also removes them from quizzes and results that use them; close your open rooms first. Saved summaries do not use the detailed results allowance.
 - **Request higher limits**: choose Teacher, Professor or Other, briefly explain why you need more room. You do not need to choose limits. Your request status and any custom reply appear in Usage. New applications may be temporarily paused. Approved limits apply to future saves and new rooms. Existing rooms keep their original participant limit.
-- **About Gather**: version, changelog, repository, contact and policies. Policy links return to About Gather.
+- **About Gather**: Blog, version, changelog, repository, contact and policies. Policy links return to About Gather.
 
 Existing content is kept if an account is above a new default limit; remove data or request higher limits before saving more. Saved results load in pages, and full answers load when opened. Deleting a quiz keeps its saved results and open room. Deleting your account removes saved data, usage requests and chat applications. Clearing browser site data removes session details and remembered dismissals.
 

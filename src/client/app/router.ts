@@ -28,7 +28,8 @@ export function createAppRouter(context: AppContext) {
         const version = ++routeVersion, raw = location.hash.slice(1), queryIndex = raw.indexOf('?');
         const [path, ...parts] = (queryIndex < 0 ? raw : raw.slice(0, queryIndex)).split('/');
         const policyRoute = path === 'terms' || path === 'privacy';
-        if(path==='settings'&&!/^#(?:settings|account|terms|privacy)(?:[/?]|$)/.test(S.lastRoute||'')){
+        const returningFromBlog = path==='settings' && parts[0]==='about' && /^#blog(?:[/?]|$)/.test(S.lastRoute||'');
+        if(path==='settings'&&!returningFromBlog&&!/^#(?:settings|account|terms|privacy)(?:[/?]|$)/.test(S.lastRoute||'')){
             let origin=S.lastRoute||'#';if(!S.lastRoute)try{origin=sessionStorage.getItem('gather.settings.return')||'#';}catch{}
             S.settingsReturn=settingsDestination(origin);
             try{sessionStorage.setItem('gather.settings.return',S.settingsReturn);}catch{}
@@ -42,6 +43,13 @@ export function createAppRouter(context: AppContext) {
         if (path !== 'room' && S.ws) {
             disconnectRoom();
             S.roomState = null;
+        }
+        if (path === 'blog') {
+            const params=new URLSearchParams(queryIndex<0?'':raw.slice(queryIndex+1));
+            const page=Math.min(1000,Math.max(0,Math.floor(Number(params.get('page')))||0));
+            const {showBlog}=await import('../features/blog/page.js');
+            if(version===routeVersion)await showBlog(context,parts[0],page,version);
+            return;
         }
         if (policyRoute) {
             shell(policyPage(path, icon('back', 15), returnTo));

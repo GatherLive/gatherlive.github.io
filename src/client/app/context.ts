@@ -4,8 +4,9 @@ import type {RoomClock} from '../features/live/clock.js';
 import type {RoomImages} from '../features/media/images.js';
 import type {ReorderLists} from '../core/reorder.js';
 
+type LibraryQuiz = Omit<Quiz,'questions'> & {questions?: Quiz['questions']; questionCount?: number; firstQuestion?: string};
 export interface AppState {
- config: PublicConfig; session: AccountSession | null; quizzes: Quiz[]; reports: DataRecord[];
+ config: PublicConfig; session: AccountSession | null; quizzes: LibraryQuiz[]; reports: DataRecord[];
  openRooms: DataRecord[]; roomsError: string; dashboardTab: string; filter: string; search: string;
  draft: Quiz | null; questionIndex: number; dirty: boolean; saving: boolean; reuseQuestionSettings?: boolean;
  room: DataRecord | null; roomState: DataRecord | null; ws: WebSocket | null; wsGeneration: number;

@@ -100,7 +100,7 @@ export class RoomConversation {
     if(this.roomRate.count>=25)fail('Chat is busy. Try again in a moment.');
     entry.last=now;entry.count++;this.rates.set(key,entry);this.roomRate.count++;
   }
-  command(identity: RoomIdentity, message: DataRecord, {phase,announcementPhase=phase,players,now,hostPlayerId=null,hostAvatar=null}): DataRecord {
+  command(identity: RoomIdentity, message: DataRecord, {phase,announcementPhase=phase,players,now,hostPlayerId=null,hostAvatar=null,extendedUntil=undefined as number|undefined}): DataRecord {
     const actor=this.actor(identity,players,hostAvatar),host=actor.role==='host';
     const requestId=typeof message.requestId==='string'&&/^[a-zA-Z0-9-]{1,80}$/.test(message.requestId)?message.requestId:null;
     if(!requestId)fail('A message reference is required.');
@@ -144,9 +144,9 @@ export class RoomConversation {
       if(message.type==='announce'){
         if(['countdown','question'].includes(announcementPhase))fail('Send announcements between questions.');
         const body=message.text===''?'':text(message.text,240);
-        const countdown=body?announcementCountdown(body,now):null;
+        const countdown=body?announcementCountdown(body,now,extendedUntil):null;
         this.rate(actor,'announce',now);
-        this.announcement=body?{id:crypto.randomUUID(),text:body,at:now,...(countdown?{countdown}:{})}:null;
+        this.announcement=body?{id:crypto.randomUUID(),text:body,at:now,...(countdown?{countdown}:{}),...(phase==='lobby'&&message.removeOnStart===true?{removeOnStart:true}:{})}:null;
         event={type:'announcement',announcement:copy(this.announcement)};
       }else if(message.type==='chat_settings'){
         const config=chatSettings(message.settings);

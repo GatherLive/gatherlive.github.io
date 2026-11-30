@@ -2,7 +2,7 @@ import type {AppContext} from '../../app/context.js';
 import {esc} from '../../core/dom.js';
 import {icon} from '../../core/icons.js';
 import type {AvatarFamily, AvatarProfile} from '../../../shared/avatars/profile.js';
-import {avatarImage, avatarMarkup, fillAvatar} from './render.js';
+import {avatarImage, avatarMarkup, fillAvatar, hydrateAvatars} from './render.js';
 import {avatarColorSwatch, bindAvatarColorPicker} from './color-picker.js';
 import {AVATAR_STYLES, loadDiceBear, normalizeAvatar} from './providers/browser.js';
 
@@ -82,11 +82,13 @@ export function openAvatarPicker(context: AppContext, supplied: unknown, save: (
     const past: AvatarProfile[] = [], future: AvatarProfile[] = [];
 
     context.modal('Your avatar', `<div class="avatar-picker" data-ui>
+        <div data-avatar-editor>
         <div class="avatar-picker-top">
             <div class="avatar-picker-portrait" aria-hidden="true">${avatarMarkup(null, '', 'preview')}</div>
             <div class="avatar-picker-style">
                 <label>Category<select data-avatar-field="category">${styleGroups.map(group => option(group.name, group.name, '')).join('')}</select></label>
                 <label>Style<select data-avatar-field="style"></select></label>
+                <button class="quiet-button avatar-explore" type="button" data-avatar-explore>Explore avatars ${icon('chevron',15)}</button>
             </div>
         </div>
         <div class="avatar-picker-utilities">
@@ -103,6 +105,16 @@ export function openAvatarPicker(context: AppContext, supplied: unknown, save: (
             <div class="avatar-customize-actions"><button class="quiet-button" type="button" data-avatar-reset="all">Reset all</button></div>
         </details>
         <output class="avatar-picker-error" aria-live="polite"></output>
+        </div>
+        <section class="avatar-gallery" aria-label="Explore avatars" hidden>
+            <button class="quiet-button" type="button" data-avatar-gallery-back>${icon('back',15)} Back to avatar</button>
+            <div class="avatar-gallery-filters">
+                <label class="sr-only" for="avatar-search">Search styles</label><input id="avatar-search" type="search" placeholder="Search styles">
+                <label class="sr-only" for="avatar-gallery-category">Filter by category</label><select id="avatar-gallery-category"><option value="">All categories</option>${styleGroups.map(group=>option(group.name,group.name,'')).join('')}</select>
+            </div>
+            <div class="avatar-gallery-scroll"><div class="avatar-gallery-list" data-avatar-gallery-list></div>
+            <button class="quiet-button" type="button" data-avatar-gallery-more>Show more</button></div>
+        </section>
     </div>`, '<button class="btn primary" type="button" id="use-avatar">Use avatar</button>', () => {
         const root = document.querySelector<HTMLElement>('.avatar-picker');
         const saveButton = document.querySelector<HTMLButtonElement>('#use-avatar');
@@ -114,6 +126,14 @@ export function openAvatarPicker(context: AppContext, supplied: unknown, save: (
         const customization = root.querySelector<HTMLElement>('[data-avatar-options]');
         const undo = root.querySelector<HTMLButtonElement>('[data-avatar-history="undo"]');
         const redo = root.querySelector<HTMLButtonElement>('[data-avatar-history="redo"]');
+        const editor = root.querySelector<HTMLElement>('[data-avatar-editor]');
+        const gallery = root.querySelector<HTMLElement>('.avatar-gallery');
+        const explore = root.querySelector<HTMLButtonElement>('[data-avatar-explore]');
+        const search = root.querySelector<HTMLInputElement>('#avatar-search');
+        const galleryCategory = root.querySelector<HTMLSelectElement>('#avatar-gallery-category');
+        const galleryList = root.querySelector<HTMLElement>('[data-avatar-gallery-list]');
+        const galleryMore = root.querySelector<HTMLButtonElement>('[data-avatar-gallery-more]');
+        let galleryLimit = 18;
         let previewTimer: ReturnType<typeof setTimeout> | null = null;
 
         root.querySelector('[data-avatar-credits]').addEventListener('click', () => {
@@ -209,6 +229,43 @@ export function openAvatarPicker(context: AppContext, supplied: unknown, save: (
             void renderSettings();
         }
 
+        function rememberDraft() {
+            past.push(structuredClone(draft));
+            if (past.length > shuffleHistoryLimit) past.shift();
+            future.length = 0;
+        }
+        function galleryCards() {
+            const query = search.value.trim().toLocaleLowerCase();
+            const choices = styleGroups.filter(group=>!galleryCategory.value || group.name===galleryCategory.value)
+                .flatMap(group=>group.styles.map(style=>({style,label:styleLabels[style]??displayLabel(style.split(':')[1])})))
+                .filter(({style,label})=>normalizeAvatar({style,seed:draft.seed}) && (!query || label.toLocaleLowerCase().includes(query)));
+            galleryList.innerHTML = choices.slice(0,galleryLimit).map(({style,label})=>`<button type="button" class="avatar-gallery-item" data-avatar-pick="${esc(style)}" aria-pressed="${style===draft.style}">${avatarMarkup({style,seed:draft.seed},label,'gallery')}<span>${esc(label)}</span></button>`).join('')
+                || '<p class="small muted">No matching styles.</p>';
+            galleryMore.hidden = choices.length <= galleryLimit;
+            hydrateAvatars(galleryList);
+        }
+        function showGallery(show: boolean) {
+            gallery.hidden = !show;
+            editor.hidden = saveButton.hidden = show;
+            document.querySelector('#modal-title').textContent=show?'Explore avatars':'Your avatar';
+            if (show) {
+                closeColorPicker();
+                galleryLimit=18;
+                galleryCards();
+                search.focus();
+            } else explore.focus();
+        }
+        const filterGallery = () => {galleryLimit=18;galleryCards();};
+        search.addEventListener('input',filterGallery);
+        galleryCategory.addEventListener('change',filterGallery);
+        explore.addEventListener('click',()=>showGallery(true));
+        gallery.querySelector('[data-avatar-gallery-back]').addEventListener('click',()=>showGallery(false));
+        galleryMore.addEventListener('click',()=>{
+            const next = galleryLimit;
+            galleryLimit+=18;galleryCards();
+            galleryList.querySelectorAll<HTMLButtonElement>('button')[next]?.focus();
+        });
+
         root.addEventListener('input', event => {
             const input = event.target as HTMLInputElement;
             const field = input.dataset.avatarField;
@@ -243,14 +300,15 @@ export function openAvatarPicker(context: AppContext, supplied: unknown, save: (
             if (!button) return;
             const reset = button.dataset.avatarReset;
             if (button.hasAttribute('data-avatar-shuffle')) {
-                past.push(structuredClone(draft));
-                if (past.length > shuffleHistoryLimit) past.shift();
-                future.length = 0;
+                rememberDraft();
                 draft.seed = randomSeed();
                 if (draft.preset !== undefined) {
                     delete draft.preset;
                     root.querySelector<HTMLSelectElement>('[data-avatar-field=preset]').value = '';
                 }
+            } else if (button.dataset.avatarPick) {
+                if (draft.style!==button.dataset.avatarPick) {rememberDraft();changeStyle(button.dataset.avatarPick);}
+                showGallery(false);
             } else if (button === undo || button === redo) {
                 const source = button === undo ? past : future;
                 const next = source.pop();

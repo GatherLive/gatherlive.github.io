@@ -12,20 +12,29 @@ export function createFeaturesLibraryPage(context: AppContext) {
     const shell = (...args) => context.shell(...args);
     const isOpenRoom = (...args) => context.isOpenRoom(...args);
     const openRoomCards = (...args) => context.openRoomCards(...args);
+    let quizzesOwner: string | null = null;
+    const viewOwners = {rooms: null, reports: null};
     async function dashboard() {
-        loading();
+        const owner=context.activeUser()?.id,version=context.routeVersion,tab=S.dashboardTab;
+        const cached=tab==='quizzes'?quizzesOwner===owner:viewOwners[tab]===owner;
+        if (cached) renderDashboard();
+        else loading(tab==='quizzes'?'Loading quizzes…':tab==='rooms'?'Loading open rooms…':'Loading results…');
         try {
-            const owner=context.activeUser()?.id,version=context.routeVersion;
-            const [quizzes] = await Promise.all([db('giveaway_quizzes?select=*&order=updated_at.desc'),loadSavedReports(S.reportPage||0,false),loadOpenRooms(false),context.backend('/api/account/usage',null,'GET').then(data=>{if(context.activeUser()?.id===owner){S.accountUsage=data;S.usageOwner=owner;}}).catch(()=>{})]);
-            if(owner!==context.activeUser()?.id||version!==context.routeVersion)return;S.quizzes=quizzes;
+            if (tab==='quizzes') return await refreshQuizzes();
+            if (tab==='rooms') await loadOpenRooms(false);
+            if (tab==='reports') await loadSavedReports(S.reportPage||0,false);
+            if(owner!==context.activeUser()?.id||version!==context.routeVersion||S.dashboardTab!==tab)return;
+            viewOwners[tab]=owner;
             renderDashboard();
         }
         catch (error) {
+            if(owner!==context.activeUser()?.id||version!==context.routeVersion||S.dashboardTab!==tab)return;
             if (!S.session) {
                 location.hash = '#host';
                 return;
             }
-            shell(`<main class="page"><h1 style="font-size:32px">Your quiz space</h1><div class="error-note">${esc(error.message)}</div><button class="btn" data-action="reload-dashboard">Try again</button></main>`);
+            if(cached)context.toast(error.message,true);
+            else shell(`<main class="page"><h1 style="font-size:32px">Your quiz space</h1><div class="error-note">${esc(error.message)}</div><button class="btn" data-action="reload-dashboard">Try again</button></main>`);
         }
     }
     function renderDashboard() {
@@ -37,7 +46,11 @@ export function createFeaturesLibraryPage(context: AppContext) {
         const quizzes=visibleQuizzes(S.quizzes,{tag:S.filter,search:S.search,sort:S.quizSort,status:S.quizHostFilter,history:S.hostedQuizzes});
         if (!quizzes.length)
             return `<div class="empty"><div class="empty-icon">${icon('quiz', 27)}</div><h2>${S.quizzes.length ? 'No matches' : 'No quizzes yet'}</h2><p>${S.quizzes.length ? 'Try another search.' : ''}</p></div>`;
-        return `<div class="quiz-grid">${quizzes.map(q => `<article class="quiz-card card ${hostedAt(q,S.hostedQuizzes)?'quiz-hosted':''}"><div class="row between"><div class="quiz-illustration">${icon('quiz', 21)}</div><div class="row" style="align-self:flex-start;gap:1px"><button class="icon-btn" data-action="duplicate-quiz" data-id="${esc(q.id)}" aria-label="Duplicate ${esc(q.title)}" title="Duplicate">${icon('copy', 15)}</button><button class="icon-btn" data-action="delete-quiz" data-id="${esc(q.id)}" aria-label="Delete ${esc(q.title)}" title="Delete">${icon('trash', 15)}</button></div></div><a href="#edit/${q.id}"><h3>${esc(q.title)}</h3></a><div class="quiz-meta">${hostedAt(q,S.hostedQuizzes)?`<span class="hosted-label">${icon('check',12)} Hosted</span>`:''}<span>${q.questions?.length || 0} question${q.questions?.length===1?'':'s'}</span><span>·</span><span>${dateLabel(q.updated_at)}</span>${quizTags(q).slice(0,3).map(tag=>`<span class="quiz-tag">${esc(tag)}</span>`).join('')}${quizTags(q).length>3?`<span class="muted small">+${quizTags(q).length-3}</span>`:''}</div><div class="quiz-card-footer"><a class="quiet-button" style="padding-left:0" href="#edit/${q.id}">Edit ${icon('arrow', 13)}</a><button class="btn small primary" data-action="host-quiz" data-id="${q.id}" ${q.questions?.length ? '' : 'disabled'}>${icon('play', 13)} Host</button></div></article>`).join('')}</div>`;
+        return `<div class="quiz-grid">${quizzes.map(q => {
+            const count = Array.isArray(q.questions) ? q.questions.length : q.questionCount;
+            const canHost = count != null ? count > 0 : !!q.firstQuestion;
+            return `<article class="quiz-card card ${hostedAt(q,S.hostedQuizzes)?'quiz-hosted':''}"><div class="row between"><div class="quiz-illustration">${icon('quiz', 21)}</div><div class="row" style="align-self:flex-start;gap:1px"><button class="icon-btn" data-action="duplicate-quiz" data-id="${esc(q.id)}" aria-label="Duplicate ${esc(q.title)}" title="Duplicate">${icon('copy', 15)}</button><button class="icon-btn" data-action="delete-quiz" data-id="${esc(q.id)}" aria-label="Delete ${esc(q.title)}" title="Delete">${icon('trash', 15)}</button></div></div><a href="#edit/${q.id}"><h3>${esc(q.title)}</h3></a><div class="quiz-meta">${hostedAt(q,S.hostedQuizzes)?`<span class="hosted-label">${icon('check',12)} Hosted</span>`:''}${count != null ? `<span>${count} question${count===1?'':'s'}</span><span>·</span>` : ''}<span>${dateLabel(q.updated_at)}</span>${quizTags(q).slice(0,3).map(tag=>`<span class="quiz-tag">${esc(tag)}</span>`).join('')}${quizTags(q).length>3?`<span class="muted small">+${quizTags(q).length-3}</span>`:''}</div><div class="quiz-card-footer"><a class="quiet-button" style="padding-left:0" href="#edit/${q.id}">Edit ${icon('arrow', 13)}</a><button class="btn small primary" data-action="host-quiz" data-id="${q.id}" ${canHost ? '' : 'disabled'}>${icon('play', 13)} Host</button></div></article>`;
+        }).join('')}</div>`;
     }
     function reportList() {
         if (!S.reports.length)
@@ -51,7 +64,7 @@ export function createFeaturesLibraryPage(context: AppContext) {
         if(page>0&&!data.reports.length&&data.total)return loadSavedReports(Math.ceil(data.total/data.pageSize)-1,render);
         S.hostedQuizzes||={};for(const row of data.reports)if(row.quiz_id){const previous=S.hostedQuizzes[row.quiz_id]?.lastHostedAt||0,at=Date.parse(row.created_at)||0;if(at>previous)S.hostedQuizzes[row.quiz_id]={lastHostedAt:at};}
         S.reports=data.reports;S.reportTotal=data.total;S.reportPage=data.page;
-        if(render&&location.hash==='#dashboard')renderDashboard();
+        if(render&&S.dashboardTab==='reports'&&['#dashboard','#host'].includes(location.hash))renderDashboard();
     }
     async function loadSavedReport(id){
         const owner=context.activeUser()?.id;
@@ -61,6 +74,20 @@ export function createFeaturesLibraryPage(context: AppContext) {
         if(!report)throw new Error('These saved results were removed. Refresh the list.');
         return report;
     }
-    async function refreshQuizzes(){const owner=context.activeUser()?.id,version=context.routeVersion;const [quizzes]=await Promise.all([db('giveaway_quizzes?select=*&order=updated_at.desc'),loadOpenRooms(false)]);if(owner!==context.activeUser()?.id||version!==context.routeVersion)return;S.quizzes=quizzes;renderDashboard();}
+    async function refreshQuizzes(){
+        const owner=context.activeUser()?.id,version=context.routeVersion;
+        const fields='id,title,collection,created_at,updated_at,last_hosted_at,tags:settings->tags,questionCount:settings->libraryQuestionCount,firstQuestion:questions->0->>type';
+        const query=`giveaway_quizzes?owner_id=eq.${encodeURIComponent(owner)}&order=updated_at.desc&select=`;
+        let quizzes;
+        try {quizzes=await db(query+encodeURIComponent(fields),{signal:AbortSignal.timeout(12000)});}
+        catch (error) {
+            if(error.status!==400)throw error;
+            quizzes=await db(query+'*',{signal:AbortSignal.timeout(12000)});
+        }
+        if(owner!==context.activeUser()?.id||version!==context.routeVersion)return;
+        S.quizzes=quizzes;
+        quizzesOwner=owner;
+        if(S.dashboardTab==='quizzes')renderDashboard();
+    }
     return { actions:{'refresh-quizzes':refreshQuizzes},loadSavedReports,loadSavedReport, dashboard, renderDashboard, quizCards, reportList };
 }

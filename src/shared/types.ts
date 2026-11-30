@@ -123,6 +123,7 @@ export interface Mention { id: string; start: number; end: number; name?: string
 export interface ChatMember { id: string; name: string; role: 'host' | 'player' | 'all' }
 export interface Announcement {
   id: string; text: string; at?: number; createdAt?: number; countdown?: {endsAt: number; start: number; end: number; minutes?: number};
+  removeOnStart?: boolean;
 }
 export interface ChatMessage {
   id: string; text: string; senderId: string; senderName: string; role: string;

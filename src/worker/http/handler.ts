@@ -36,10 +36,12 @@ export default {
       network=await networkKey(request.headers.get('CF-Connecting-IP')||'unknown');
       const gate=env.ROOM_GATE.getByName(network),code=url.pathname.split('/')[3],check=await gate.probe(code);
       if(!check.allowed){const response=json({error:'Too many room codes. Wait a minute and retry.'},429);response.headers.set('Retry-After','60');return responseHeaders(request,env,response);}
-      const available=check.cached?check.available===true:await rooms.available(code);
-      if(!check.cached)await gate.settle(code,available===true);
+      if(check.cached&&check.available===false)return responseHeaders(request,env,json({error:'Room is not available.'},404));
+      const discovery=isRoomCheck?await rooms.discover(code):null;
+      const available=discovery?.available??(check.cached?check.available===true:await local.available(code));
+      if(!check.cached||check.available!==available)await gate.settle(code,available===true);
       if(!available)return responseHeaders(request,env,json({error:'Room is not available.'},404));
-      if(isRoomCheck){const discovery=await rooms.discover(code);return responseHeaders(request,env,discovery.available?json(discovery):json({error:'Room is not available.'},404));}
+      if(discovery)return responseHeaders(request,env,json(discovery));
     }
     if(isSiteSocket)return env.ACCOUNTS.getByName(SITE_CONTROL_REGISTRY).fetch(request);
     if(isSocket){const headers=new Headers(request.headers);headers.set('X-Gather-Network',network);return env.ROOMS.getByName(url.pathname.split('/')[3]).fetch(new Request(request,{headers}));}

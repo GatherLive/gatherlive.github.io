@@ -1,0 +1,30 @@
+.blog-page, .blog-reading { width: min(100%, 790px); margin-inline: auto; }
+.blog-article > h1 { font-size: clamp(2.25rem,6vw,3.9rem); line-height: 1.06; overflow-wrap: anywhere; }
+.blog-list { margin-block-start: 20px; border-block-start: 1px solid var(--line); }
+.blog-list > .muted { padding-block: 18px; }
+.blog-item { border-block-end: 1px solid var(--line); }
+.blog-item a {
+  display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 14px;
+  min-block-size: 76px; padding-block: 17px; color: var(--text); text-decoration: none;
+}
+.blog-item a:has(.blog-cover) { grid-template-columns: clamp(65px,18vw,150px) minmax(0,1fr) auto; }
+.blog-item a:hover h2 { text-decoration: underline; text-underline-offset: .2em; }
+.blog-item h2 { margin: 4px 0; font-size: clamp(1.15rem,3vw,1.7rem); line-height: 1.18; overflow-wrap: anywhere; }
+.blog-item p, .blog-summary { color: var(--soft); line-height: 1.45; margin: 8px 0 0; overflow-wrap: anywhere; }
+.blog-item .blog-cover { aspect-ratio: 4/3; border-radius: 8px; }
+.blog-cover { display: block; width: 100%; object-fit: cover; background: var(--raised); }
+.blog-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--muted); font-size: .8rem; }
+.blog-meta:empty { display: none; }
+.blog-article { overflow-wrap: anywhere; }
+.blog-article > .blog-meta { margin-block-end: 10px; }
+.blog-article > .blog-cover { max-height: 470px; aspect-ratio: 16/9; border-radius: 12px; margin-block: 24px; }
+.blog-summary { font-size: 1.08rem; }
+.blog-body { margin-block-start: 24px; line-height: 1.65; font-size: 1rem; }
+.blog-body > * { margin-block: 0 16px; }
+.blog-body h2, .blog-body h3 { margin-block: 26px 8px; line-height: 1.24; }
+.blog-body img { max-width: 100%; height: auto; border-radius: 9px; vertical-align: middle; }
+.blog-body a { color: var(--accent); text-decoration: underline; text-underline-offset: .18em; }
+.blog-body blockquote { border-inline-start: 2px solid var(--line); padding-inline-start: 14px; color: var(--soft); }
+.blog-body pre { overflow-x: auto; padding: 12px; background: var(--raised); border-radius: 8px; }
+.blog-body hr { border: 0; border-block-start: 1px solid var(--line); }
+.blog-pager { display: flex; gap: 10px; margin-block-start: 18px; }

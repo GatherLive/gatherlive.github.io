@@ -1,4 +1,5 @@
 import type {AppContext} from '../../app/context.js';
+import {createScheduleSettings} from './schedule-settings.js';
 import type {RoomMode, RoomResultPlayer} from '../../../shared/types.js';
 import {$, esc, uid} from '../../core/dom.js';
 import {icon} from '../../core/icons.js';
@@ -21,6 +22,7 @@ export function backToRoomSettings() {
 
 export function createRoomSettings(context: AppContext) {
     const S = context.state;
+    const schedule = createScheduleSettings(context);
     const lives = createGameLifeSettings(context,backToRoomSettings);
     let timer: ReturnType<typeof setInterval> | null = null, pendingAt = 0;
     let pendingChange: {roomCode: string; enabled: boolean} | null = null;
@@ -59,6 +61,7 @@ export function createRoomSettings(context: AppContext) {
         if (!valid) requestChallenge();
     }
     function updateRoomSettings(revealMode = S.roomState?.settings?.game?.reveal ?? 'all') {
+        schedule.update();
         updateResultSettings();
         lives.update();
         const canChangeReveal = S.connected && S.roomState?.phase !== 'finished';
@@ -94,8 +97,8 @@ export function createRoomSettings(context: AppContext) {
         if (enabled() && $('[data-join-verification]') && !timer) timer = setInterval(paint, 1000);
         paint();
     }
-    function settingRow(action: string, symbol: string, label: string, detail = '', disabled = false) {
-        return `<button type="button" class="room-chat-setting" data-action="${action}" ${disabled ? 'disabled' : ''}>
+    function settingRow(action: string, symbol: string, label: string, detail = '', disabled = false, hidden = false) {
+        return `<button type="button" class="room-chat-setting" data-action="${action}"${disabled ? ' disabled' : ''}${hidden ? ' hidden' : ''}>
             <span>${icon(symbol,19)} ${label}</span><span>${detail ? `<small>${detail}</small>` : ''}${icon('chevron',18)}</span>
         </button>`;
     }
@@ -116,9 +119,11 @@ export function createRoomSettings(context: AppContext) {
             <span class="hint" id="room-game-reveal-hint">Applies to the next reveal.</span></div>
             <div class="field room-game-reveal-interval"${st.settings.game.reveal === 'auto' ? '' : ' hidden'}><label for="room-game-reveal-delay">Automatic reveal interval (seconds)</label>
             <input type="number" id="room-game-reveal-delay" min="1" max="${MAX_REVEAL_DELAY}" step="1" inputmode="numeric" value="${st.settings.game.revealDelay ?? DEFAULT_REVEAL_DELAY}"></div>` : '';
-        context.modal('Settings', modes + autoplay + lifeSettings + verification + chat + results + reveal);
+        const scheduling = st?.phase === 'lobby' && !st.study ? settingRow('room-schedule','clock','Schedule hosting','',false,true) : '';
+        context.modal('Settings', modes + scheduling + autoplay + lifeSettings + verification + chat + results + reveal);
         const done=document.querySelector('.modal-actions [data-action="close-modal"]');if(done)done.textContent='Done';
         updateRoomSettings();
+        void schedule.load();
     }
     function updateResultSettings() {
         const button = $<HTMLButtonElement>('.modal [data-action="room-just-for-fun"]');
@@ -287,13 +292,13 @@ export function createRoomSettings(context: AppContext) {
     }
     function disposeRoomSettings() {if (timer) clearInterval(timer);clearChange();clearPendingResults();lives.clear();pendingMode?.finish('Reconnect to change the play mode.');timer = null;pendingAt = 0;S.joinChallenge = null;}
     return {joinVerificationMarkup, updateRoomSettings, receiveRoomSettings, disposeRoomSettings,
-        actions: {'room-settings': roomSettings,'room-two-step':openVerification,'room-play-mode':openPlayMode,'room-just-for-fun':openResultSettings,...lives.actions},
+        actions: {'room-settings': roomSettings,'room-two-step':openVerification,'room-play-mode':openPlayMode,'room-just-for-fun':openResultSettings,'room-schedule':schedule.show,...lives.actions},
         inputs: [event => {
             if (!(event.target instanceof HTMLInputElement) || event.target.id !== 'room-result-player-search') return false;
             updateResultSettings();
             return true;
         }],
-        forms: {'room-mode-form':{submit:savePlayMode,errorTarget:'#room-mode-error'},...lives.forms}, changes: [event => {
+        forms: {'room-mode-form':{submit:savePlayMode,errorTarget:'#room-mode-error'},'room-schedule-form':{submit:schedule.save,errorTarget:'#room-schedule-error'},...lives.forms}, changes: [event => {
         if (event.target instanceof HTMLInputElement && event.target.dataset.resultPlayer) {
             saveResultPlayer(event.target.dataset.resultPlayer, event.target.checked);
             return true;

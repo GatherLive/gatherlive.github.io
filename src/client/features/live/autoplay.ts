@@ -143,7 +143,7 @@ export function createFeaturesAutoplay(context: AppContext) {
         const auto = S.roomState.autoplay, scheduled = Number.isFinite(auto.startsAt);
         const now = S.clock?.now() ?? Date.now();
         const firstMinute = Math.floor(now / MINUTE_MS) * MINUTE_MS + MINUTE_MS;
-        const lastMinute = Math.floor((auto.latestStartAt - 1) / MINUTE_MS) * MINUTE_MS;
+        const lastMinute = Math.floor((Math.min(auto.latestStartAt,now+24*60*MINUTE_MS) - 1) / MINUTE_MS) * MINUTE_MS;
         const canPickTime = firstMinute <= lastMinute;
         const clockRange = canPickTime && new Date(firstMinute).getTimezoneOffset() === new Date(lastMinute).getTimezoneOffset();
         return `<div class="autoplay-start">
@@ -160,7 +160,7 @@ export function createFeaturesAutoplay(context: AppContext) {
                     <label for="autoplay-start-time">Local time</label>
                     <input class="input" id="autoplay-start-time" type="time" name="start-time" aria-describedby="autoplay-start-hint" ${clockRange ? `min="${timeFieldValue(firstMinute)}" max="${timeFieldValue(lastMinute)}"` : ''} required>
                 </div>
-                <small class="autoplay-hint" id="autoplay-start-hint">Within 24 hours of opening the room.</small>
+                <small class="autoplay-hint" id="autoplay-start-hint">Within the next 24 hours, before the room expires.</small>
             </div>
         </div>`;
     }
@@ -202,12 +202,12 @@ export function createFeaturesAutoplay(context: AppContext) {
             </details>
             ${status !== 'off' ? `<div class="autoplay-playback">
                 <button type="button" class="btn" data-action="${status === 'running' ? 'autoplay-pause' : 'autoplay-resume'}">${status === 'running' ? 'Pause' : 'Resume'}</button>
-                <button type="button" class="quiet-button" data-action="autoplay-off">Use manual controls</button>
+                <button type="button" class="quiet-button" data-action="autoplay-off">Stop Autoplay</button>
             </div>` : ''}
             <div id="autoplay-error" role="alert"></div>
             <div class="autoplay-footer">
-                <button type="button" class="btn ghost" data-action="room-settings">Back to settings</button>
                 <button class="btn primary" type="submit">${status === 'running' ? 'Apply timing' : status === 'paused' ? 'Apply and resume' : 'Start Autoplay'}</button>
+                <button type="button" class="btn ghost" data-action="room-settings">Back to settings</button>
             </div>
         </form>`);
         updateStartFields($<HTMLFormElement>('#autoplay-form'));
@@ -229,7 +229,7 @@ export function createFeaturesAutoplay(context: AppContext) {
         const mode = data.get('start-mode');
         const now = S.clock?.now() ?? Date.now();
         const start = mode === 'delay' ? {mode, seconds: duration(data, 'start-delay')}
-            : mode === 'time' ? {mode, at: nextStartTime(String(data.get('start-time')), now, S.roomState?.autoplay?.latestStartAt)}
+            : mode === 'time' ? {mode, at: nextStartTime(String(data.get('start-time')), now, Math.min(S.roomState?.autoplay?.latestStartAt,now+24*60*MINUTE_MS))}
             : {mode: mode || 'now'};
         if (mode === 'delay' && (!Number.isInteger(start.seconds) || start.seconds <= 0)) throw new Error('Enter a delay of at least one second.');
         if (mode === 'time' && !Number.isFinite(start.at)) throw new Error('Choose a time before this room’s 24-hour window ends.');

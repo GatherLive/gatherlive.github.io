@@ -16,13 +16,15 @@ export function createFeaturesEditorData(context: AppContext) {
     const getToken = (...args) => context.getToken(...args);
     const request = (...args) => context.request(...args);
     async function openEditor(id) {
+        const owner=activeUser()?.id,version=context.routeVersion;
         S.studyQuestionsShownFor = null;
         if (S.draft?.id === id) {
             renderEditor();
             return;
         }
         let quiz = S.quizzes.find(q => q.id === id);
-        if (!quiz) {
+        if (!Array.isArray(quiz?.questions)) {
+            quiz=null;
             loading('Opening your quiz…');
             try {
                 quiz = (await db(`giveaway_quizzes?id=eq.${encodeURIComponent(id)}&select=*`))[0];
@@ -31,14 +33,14 @@ export function createFeaturesEditorData(context: AppContext) {
                 toast(e.message, true);
             }
         }
-        if (!quiz) {
+        if (owner!==activeUser()?.id||version!==context.routeVersion) return;
+        if (!quiz || !Array.isArray(quiz.questions)) {
             location.hash = '#dashboard';
             return;
         }
-        const owner=activeUser()?.id,version=context.routeVersion;
         if(!S.accountUsage||S.usageOwner!==owner){try{const usage=await context.backend('/api/account/usage',null,'GET');if(owner===activeUser()?.id){S.accountUsage=usage;S.usageOwner=owner;}}catch{}}
         if(owner!==activeUser()?.id||version!==context.routeVersion)return;
-        S.draft = structuredClone(quiz);
+        S.draft = structuredClone({...quiz,questions:quiz.questions});
         S.draft.settings = { ...defaultSettings(), ...S.draft.settings };
         S.draft.tags = quizTags(quiz);
         S.questionIndex = 0;

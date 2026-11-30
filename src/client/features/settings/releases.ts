@@ -1,4 +1,10 @@
 export const RELEASES=[
+ {version:'1.9.0',date:'2026-11-30',title:'Scheduled hosting and Blog',changes:[
+   'Approved hosts can keep a room open for up to seven days and schedule longer announcements.',
+   'Find the Blog in Settings › About Gather.',
+   'Browse and preview avatar styles before play.',
+   'Open quiz lists faster and continue straight to the next step after a question with zero submissions.'
+ ]},
  {version:'1.8.0',date:'2026-11-29',title:'Live game replays',changes:[
    'Replay all or unasked questions in the same room. Detailed results are saved before the next lobby opens.',
    'Type starting lives and adjust lives during play with Undo and Redo.',

@@ -116,10 +116,13 @@ export async function handleApi(request, env, rooms) {
       const body = await readJson(request,131072);
       if (!/^[0-9a-f-]{36}$/i.test(body.quizId || '')) throw new HttpError(400,'Choose a saved quiz.');
       if(body.study!==undefined&&typeof body.study!=='boolean')throw new HttpError(400,'Choose live play or Solo play.');
-      const quizzes = await supabase(env,`/rest/v1/giveaway_quizzes?id=eq.${body.quizId}&owner_id=eq.${user.id}&select=*`,token);
+      const [quizzes,usage] = await Promise.all([
+        supabase(env,`/rest/v1/giveaway_quizzes?id=eq.${body.quizId}&owner_id=eq.${user.id}&select=*`,token),
+        accountUsage(env,rooms,user,token)
+      ]);
       if (!quizzes?.[0]) throw new HttpError(404,'Quiz not found.');
       const quiz=quizzes[0];
-      const usage=await accountUsage(env,rooms,user,token),settings={...quiz.settings,...body.settings};
+      const settings={...quiz.settings,...body.settings};
       settings.participantLimit=effectiveParticipants(settings,usage.limits.participants);
       const study=body.study===true;
       const code=await rooms.create({ownerId:user.id,quiz,settings,capacityLimit:usage.limits.participants,study});
@@ -151,6 +154,18 @@ export async function handleApi(request, env, rooms) {
       if(typeof body?.roomId!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(body.roomId))throw new HttpError(400,'Refresh your rooms before closing one.');
       await rooms.close(code,user.id,body.roomId);
       response=json({closed:true});
+    } else if (/^\/api\/rooms\/\d{6}\/schedule$/.test(pathname) && ['GET','POST'].includes(request.method)) {
+      const user = await authenticate(env, bearer(request)), code = pathname.split('/')[3];
+      const allowed = await rooms.schedulingAccess?.(user.id) === true;
+      if (!allowed) {
+        if (request.method === 'POST') throw new HttpError(403, 'Schedule hosting is unavailable for this account.');
+        response = json({available:false});
+      } else {
+        const change = request.method === 'POST' ? await readJson(request, 1024) : undefined;
+        if (request.method === 'POST' && (!change || typeof change.roomId !== 'string' || !Number.isInteger(change.days)))
+          throw new HttpError(400, 'Choose a room duration.');
+        response = json(await rooms.scheduleHosting(code, user.id, change));
+      }
     } else if (/^\/api\/rooms\/\d{6}\/report$/.test(pathname) && request.method === 'GET') {
       const user=await authenticate(env,bearer(request));
       response=json({report:await rooms.report(pathname.split('/')[3],user.id)});

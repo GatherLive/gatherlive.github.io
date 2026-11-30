@@ -54,7 +54,7 @@ export async function accountApi(request,env,rooms,user,token){
   if(!settings||typeof settings!=='object'||Array.isArray(settings)||new TextEncoder().encode(JSON.stringify(settings)).length>131072)throw new HttpError(400,'Quiz settings are too large or invalid.');
   if(new TextEncoder().encode(JSON.stringify(raw.questions)).length>4194304)throw new HttpError(413,'Quiz questions are too large.');
   const tags=raw.tags===undefined?quizTags(raw):normalizeTags(raw.tags);
-  const payload={id:quiz.id,owner_id:user.id,title:quiz.title,description:quiz.description,collection:'',questions:raw.questions,settings:{...settings,tags}};
+  const payload={id:quiz.id,owner_id:user.id,title:quiz.title,description:quiz.description,collection:'',questions:raw.questions,settings:{...settings,tags,libraryQuestionCount:quiz.questions.length}};
   return mutate(rooms,user.id,async()=>{
    const current=await supabase(env,'/rest/v1/giveaway_quizzes?id=eq.'+raw.id+'&owner_id=eq.'+user.id+'&select=id',token);
    if(!current?.length){const usage=await accountUsage(env,rooms,user,token);if(usage.used.quizzes>=usage.limits.quizzes)throw new HttpError(409,'Quiz limit reached. Delete old quizzes or request a higher limit in Settings → Usage.');}

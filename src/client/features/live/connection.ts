@@ -8,9 +8,9 @@ import { RoomChat } from '../chat/room-chat.js';
 import { RoomImages } from '../media/images.js';
 export function createFeaturesLiveConnection(context: AppContext) {
     const S = context.state;
+    let knownRoute: {room: typeof S.room; origin: string} | null = null;
     const toast = (...args) => context.toast(...args);
     const backend = (...args) => context.backend(...args);
-    const defaultSettings = (...args) => context.defaultSettings(...args);
     const activeUser = (...args) => context.activeUser(...args);
     const updateChatApplication = (...args) => context.updateChatApplication(...args);
     const modal = (...args) => context.modal(...args);
@@ -26,8 +26,7 @@ export function createFeaturesLiveConnection(context: AppContext) {
     const roomLink = (...args) => context.roomLink(...args);
     async function hostQuiz(quizId, settings?: Partial<GameSettings>) {
         toast('Opening room…');
-        const quiz = S.quizzes.find(q => q.id === quizId) || S.draft;
-        const result = await backend('/api/rooms', { quizId, settings: { ...defaultSettings(), ...(quiz?.settings || {}), ...(settings || {}) } });
+        const result = await backend('/api/rooms', {quizId, ...(settings?{settings}:{})});
         S.hostedQuizzes||={};S.hostedQuizzes[quizId]={lastHostedAt:result.hostedAt||Date.now()};
         S.room = {code: result.code, role: 'host'};
         try { sessionStorage.setItem(`gather.host.${result.code}`, '1'); } catch { }
@@ -35,6 +34,7 @@ export function createFeaturesLiveConnection(context: AppContext) {
         connectRoom();
     }
     function disconnectRoom() {
+        knownRoute = null;
         context.disposeAutoplay();
         context.disposeRoomSettings();
         S.syncTimers?.forEach(clearTimeout);
@@ -103,17 +103,23 @@ export function createFeaturesLiveConnection(context: AppContext) {
             previous.close();
         }
         S.ws = null;
-        let roomOrigin = S.config.apiUrl || '';
+        const known = knownRoute?.room===room ? knownRoute : null;
+        let roomOrigin = known?.origin ?? (S.config.apiUrl || '');
+        const auth = room.role==='host'
+            ? Promise.resolve().then(()=>getToken()).then(token=>({token}),error=>({error}))
+            : Promise.resolve({token:undefined});
         try {
-            const response = await fetch(apiURL(`/api/rooms/${room.code}`), {cache: 'no-store', signal: AbortSignal.timeout(6000)});
-            if (generation !== S.wsGeneration || S.room !== room) return;
-            if (response.status === 404) {failJoin(null, generation, true);return;}
-            const discovery = await response.json();
-            if (!response.ok) throw Object.assign(new Error(discovery.error || 'Could not connect. Please retry.'), {status: response.status});
-            if (discovery.apiUrl) {
-                const resolved = new URL(discovery.apiUrl);
-                if (resolved.origin !== discovery.apiUrl || resolved.username || resolved.password || resolved.protocol !== 'https:' && !(resolved.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(resolved.hostname))) throw new Error('The room address could not be verified.');
-                roomOrigin = resolved.origin;
+            if (!known) {
+                const response = await fetch(apiURL(`/api/rooms/${room.code}`), {cache:'no-store',signal:AbortSignal.timeout(6000)});
+                if (generation !== S.wsGeneration || S.room !== room) return;
+                if (response.status === 404) {failJoin(null,generation,true);return;}
+                const discovery = await response.json();
+                if (!response.ok) throw Object.assign(new Error(discovery.error || 'Could not connect. Please retry.'), {status:response.status});
+                if (discovery.apiUrl) {
+                    const resolved = new URL(discovery.apiUrl);
+                    if (resolved.origin !== discovery.apiUrl || resolved.username || resolved.password || resolved.protocol !== 'https:' && !(resolved.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(resolved.hostname))) throw new Error('The room address could not be verified.');
+                    roomOrigin = resolved.origin;
+                }
             }
             if (S.images?.base !== roomOrigin) {S.images?.close();S.images = new RoomImages(roomOrigin, room.code);}
         } catch(error) {
@@ -125,8 +131,9 @@ export function createFeaturesLiveConnection(context: AppContext) {
         }
         let token;
         try {
-            if (room.role === 'host')
-                token = await getToken();
+            const result=await auth;
+            if('error' in result)throw result.error;
+            token=result.token;
         }
         catch (error) {
             if (generation !== S.wsGeneration || S.room !== room) return;
@@ -161,6 +168,7 @@ export function createFeaturesLiveConnection(context: AppContext) {
             ws.send(JSON.stringify(S.clock.request())); };
         S.connectTimeout = setTimeout(() => { if (generation === S.wsGeneration && !S.connected && ws.readyState < 2) {
             if (!S.roomState) { failJoin(ws,generation);return; }
+            knownRoute=null;
             S.retries++;
             void openSocket();
         } }, 12000);
@@ -170,8 +178,13 @@ export function createFeaturesLiveConnection(context: AppContext) {
             S.lastSocketMessage = Date.now();
             ws.send(JSON.stringify(room.role === 'host' ? { type: 'auth', role: 'host', token, mediaVersion: globalThis.crypto?.subtle ? 2 : 1, conversationVersion: 1, chatSubscribed: !S.chat.hidden } : { type: 'auth', role: 'player', name: room.name, contact_url_confirm:room.contact_url_confirm||'',verificationCode:room.verificationCode,team:room.team,avatar:room.playerId ? undefined : readAvatarProfile(),playerId: room.playerId, resumeToken: room.resumeToken, mediaVersion: globalThis.crypto?.subtle ? 2 : 1, conversationVersion: 1, chatSubscribed: !S.chat.hidden }));
             let heartbeatTicks = 0;
+            let previousTick = Date.now();
             S.heartbeat = setInterval(() => { if (generation !== S.wsGeneration)
-                return; if ((navigator.onLine as boolean) === false || Date.now() - S.lastSocketMessage >= 7500) {
+                return;
+                const now=Date.now(),suspended=now-previousTick>=30000;
+                previousTick=now;
+                if(suspended||document.hidden)S.lastSocketMessage=now;
+                if ((navigator.onLine as boolean) === false || now - S.lastSocketMessage >= 45000) {
                 S.connected = false;
                 S.connectionStatus = (navigator.onLine as boolean) === false ? 'offline' : 'reconnecting';
                 updateConnection();
@@ -184,9 +197,9 @@ export function createFeaturesLiveConnection(context: AppContext) {
                 return;
             } if (ws.readyState === WebSocket.OPEN) {
                 ws.send('ping');
-                if (++heartbeatTicks % 12 === 0)
+                if (++heartbeatTicks % 3 === 0 || suspended)
                     syncClock();
-            } }, 2500);
+            } }, 10000);
         };
         ws.onmessage = event => {
             if (generation !== S.wsGeneration)
@@ -237,6 +250,7 @@ export function createFeaturesLiveConnection(context: AppContext) {
                 if (firstState) {
                     S.answerPending = false;
                     firstState = false;
+                    knownRoute={room,origin:roomOrigin};
                 }
                 const previousId = S.roomState?.question?.id, newId = data.state?.question?.id, previousPhase = S.roomState?.phase;
                 const newGame = S.roomState && (S.roomState.gameNumber ?? 1) !== (data.state.gameNumber ?? 1);
@@ -376,7 +390,7 @@ export function createFeaturesLiveConnection(context: AppContext) {
                     updateTimer();
             }
         };
-        ws.onclose = async event => {
+        ws.onclose = event => {
             if (generation !== S.wsGeneration)
                 return;
             clearInterval(S.heartbeat);
@@ -392,12 +406,7 @@ export function createFeaturesLiveConnection(context: AppContext) {
             }
             if ((navigator.onLine as boolean) !== false) {
                 if (firstState) {
-                    try {
-                        const response=await fetch(apiURL(`/api/rooms/${room.code}`),{cache:'no-store',signal:AbortSignal.timeout(6000)});
-                        if (generation !== S.wsGeneration) return;
-                        if (response.status === 404) {failJoin(ws,generation,true);return;}
-                    } catch { }
-                    if (generation !== S.wsGeneration) return;
+                    knownRoute=null;
                     if (!S.roomState && S.retries >= 2) {failJoin(ws,generation);return;}
                 }
                 const delay = Math.min(700 * 2 ** S.retries++, 5000) + Math.random() * 250;

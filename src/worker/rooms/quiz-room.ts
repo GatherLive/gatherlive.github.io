@@ -21,6 +21,7 @@ import {repeatedFlood} from '../../shared/rooms/protocol.js';
 import {chatCodeRequest} from '../../shared/chat/access.js';
 import {safeError} from '../../shared/rooms/protocol.js';
 import {CONVERSATION_COMMANDS} from '../../shared/chat/conversation.js';
+import {hostingSchedule,type HostingExtension} from '../../shared/rooms/scheduling.js';
 export function chunks(text){const values=[];for(let start=0;start<text.length;){let end=Math.min(start+CHUNK_SIZE,text.length);const last=text.charCodeAt(end-1);if(end<text.length&&last>=0xd800&&last<=0xdbff)end--;values.push(text.slice(start,end));start=end;}return values;}
 // A separate coordination object per six-digit code. No central gameplay bottleneck.
 export class GiveawayRoom extends DurableObject<WorkerEnv> {
@@ -56,19 +57,22 @@ export class GiveawayRoom extends DurableObject<WorkerEnv> {
           this.engine.restorePlayer(JSON.parse(encoded));this.savedPlayers.set(player.id,encoded);
         }
       }
+      let settledReview=false;
       if(this.engine){
         const lastSavedAt=this.engine.updatedAt;
         const identities=this.connectedIdentities();
         const connected=new Set(identities.map(id=>this.engine.playerIdFor(id)).filter(Boolean));
         for(const player of this.engine.players.values())if(player.connected&&!connected.has(player.id)){this.engine.disconnect(player.id);this.savePlayer(player.id);}
-        if(!identities.length&&this.engine.pauseEmptyRoom(lastSavedAt))this.checkpoint();
+        const paused=!identities.length&&this.engine.pauseEmptyRoom(lastSavedAt);
+        settledReview=this.engine.settleRestoredUnansweredReview();
+        if(paused||settledReview)this.checkpoint();
       }
       if(this.engine?.mediaGate?.hostRequired)this.engine.mediaGate.hostReady=ctx.getWebSockets().some(ws=>{const id=ws.deserializeAttachment();return id?.role==='host'&&!id.superseded&&id.roomId===this.meta?.reportId&&id.mediaReadyToken===this.engine.mediaGate.token;});
       this.hostSockets=new Set(ctx.getWebSockets().filter(ws=>{const identity=ws.deserializeAttachment();return identity?.role==='host'&&!identity.superseded&&identity.roomId===this.meta?.reportId;}));
       ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping','pong'));
       if(this.engine){
         const alarm=await ctx.storage.getAlarm();
-        if(alarm===null||alarm>this.expiresAt())await this.schedule();
+        if(settledReview||alarm===null||alarm>this.expiresAt())await this.schedule();
       }
     });
   }
@@ -141,7 +145,7 @@ export class GiveawayRoom extends DurableObject<WorkerEnv> {
       if(await this.accountChatAccess(data.ownerId))engine.authorizeChat({enable:false});
       this.closeConnections('This room code has been renewed.');
       this.engine=engine;
-      this.meta={ownerId:data.ownerId,quizId:data.quiz.id,title:data.quiz.title,reportId:crypto.randomUUID(),expiresAt:Date.now()+LIFETIME};
+      this.meta={ownerId:data.ownerId,quizId:data.quiz.id,title:data.quiz.title,reportId:crypto.randomUUID(),expiresAt:engine.createdAt+LIFETIME};
       this.checkpoint();await this.schedule();return {ok:true,created:true};
     }catch(error){return rpcFailure(error);}finally{this.creating=false;}
   }
@@ -173,6 +177,29 @@ export class GiveawayRoom extends DurableObject<WorkerEnv> {
       await this.schedule();
       return {ok:true,game:{gameNumber:next.gameNumber}};
     }catch(error){return rpcFailure(error);}
+  }
+  async scheduleHosting(ownerId: string, change?: HostingExtension) {
+    try {
+      this.ensure();
+      const engine=this.engine, meta=this.meta;
+      let schedule=hostingSchedule(engine,meta,ownerId,change);
+      if (change && schedule.expiresAt>meta.expiresAt) {
+        const index=this.env.ACCOUNTS.getByName(ownerId);
+        if (!await index.add(engine.code,schedule.expiresAt,true)) throw new HttpError(409,'Account deletion is in progress.');
+        this.ensure();
+        if (this.engine!==engine || this.meta!==meta) throw new HttpError(409,'The room has changed. Reopen its settings.');
+        schedule=hostingSchedule(engine,meta,ownerId,change);
+        if (schedule.expiresAt>meta.expiresAt) {
+          const previousExpiry=meta.expiresAt, previousExtension=engine.extendedUntil;
+          meta.expiresAt=engine.extendedUntil=schedule.expiresAt;
+          try {this.checkpoint();}
+          catch (error) {meta.expiresAt=previousExpiry;engine.extendedUntil=previousExtension;throw error;}
+          this.broadcast();
+          await this.schedule();
+        }
+      }
+      return {ok:true,schedule};
+    } catch (error) {return rpcFailure(error);}
   }
   available() {return !!this.engine&&!this.purging&&this.expiresAt()>Date.now();}
   getSummary(ownerId) {

@@ -49,3 +49,13 @@
 .game-replay-choices { display: grid; gap: 8px; margin-top: 14px; }
 .game-replay-choices .btn { justify-content: flex-start; }
 .game-replay-choices .btn span { margin-left: auto; }
+.room-schedule-expiry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+  margin: 0 0 16px;
+  color: var(--muted);
+}
+.room-schedule-expiry strong { color: var(--text); }
+#announcement-form .room-setting-row { margin: 6px 0 14px; }

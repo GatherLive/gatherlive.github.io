@@ -11,7 +11,8 @@ import type {RoomIdentity} from '../shared/types.js';
 import {RoomEngine} from '../shared/quiz/engine.js';
 import {RoomMedia,mediaRange} from '../shared/media/room-media.js';
 import {RoomConversation,CONVERSATION_COMMANDS} from '../shared/chat/conversation.js';
-import {FINISHED_RETENTION_MS} from '../shared/rooms/autoplay.js';
+import {FINISHED_RETENTION_MS,ROOM_LIFETIME_MS as LIFETIME} from '../shared/rooms/autoplay.js';
+import {hostingSchedule,type HostingExtension} from '../shared/rooms/scheduling.js';
 import {chatCodeRequest,chatOwnerKey,redeemChatCode,MemoryChatCodes} from '../shared/chat/access.js';
 import {handleApi,originAllowed,json,HttpError,responseHeaders} from '../shared/http/api.js';
 import {decodeMessage,authorize,safeError,allowMessage,snapshotBatch,repeatedFlood,MAX_MESSAGE_BYTES} from '../shared/rooms/protocol.js';
@@ -43,10 +44,10 @@ async function accountChatAccess(ownerId){
 }
 const site=await createLocalSite({env,stateDir,access:()=>accessStore,waitAccess:()=>accessQueue,updateAccess});
 const usage=await createLocalUsage({env,stateDir});
-const rooms=new Map();const LIFETIME=86400000;
+const rooms=new Map();
 function roomExpires(room){return room.engine?.phase==='finished'&&Number.isFinite(room.engine.finishedAt)?room.engine.finishedAt+FINISHED_RETENTION_MS:room.meta.expiresAt;}
 const ROOM_FILES=['.json','.journal','.json.tmp','.conversation.json','.conversation.json.tmp'];
-function makeRoom(engine,meta,revision=crypto.randomUUID()){return {engine,meta,revision,closed:false,clients:new Map(),queue:Promise.resolve(),joinTimer:null,progressTimer:null,media:new RoomMedia()};}
+function makeRoom(engine,meta,revision=crypto.randomUUID()){return {engine,meta,revision,closed:false,clients:new Map(),queue:Promise.resolve(),joinTimer:null,progressTimer:null,media:new RoomMedia(),loggedFinish:engine.phase==='finished'};}
 for(const name of await readdir(stateDir)){
   if(!/^\d{6}\.json$/.test(name))continue;
   try{
@@ -63,7 +64,8 @@ for(const name of await readdir(stateDir)){
     const lastSavedAt=engine.updatedAt;
     for(const p of engine.players.values())engine.disconnect(p.id);
     const room=makeRoom(engine,saved.meta,revision);
-    if(engine.pauseEmptyRoom(lastSavedAt))await persist(room);
+    const paused=engine.pauseEmptyRoom(lastSavedAt);
+    if(engine.settleRestoredUnansweredReview()||paused)await persist(room);
     rooms.set(name.slice(0,6),room);
   }catch{console.error('Could not restore one local room.');}
 }
@@ -74,6 +76,8 @@ async function persist(room,engine=room.engine){
   await writeFile(`${path}.tmp`,JSON.stringify({revision,meta:room.meta,state:engine.serialize()}),{mode:0o600});
   await rename(`${path}.tmp`,path);
   room.revision=revision;
+  if(engine.phase==='finished'&&!room.loggedFinish){room.loggedFinish=true;recordRoomEvent('room-finished',engine.code);}
+  if(engine.phase!=='finished')room.loggedFinish=false;
   // A checkpoint already committed at rename. Old journal entries carry a different revision.
   await writeFile(join(stateDir,`${engine.code}.journal`),'',{mode:0o600}).catch(()=>{});
 }
@@ -125,9 +129,16 @@ async function purge(code){
   if(room.progressTimer){clearTimeout(room.progressTimer);room.progressTimer=null;}
   for(const [ws,identity] of room.clients){identity.superseded=true;ws.close(1000,'This quiz has closed.');}
   rooms.delete(code);
+  recordRoomEvent('room-closed',code);
   for(const suffix of ROOM_FILES)try{await unlink(join(stateDir,`${code}${suffix}`));}catch(error){if(error.code!=='ENOENT')throw error;}
 }
 const deletingOwners=new Map();
+const roomCapabilities={
+ schedulingAccess:async (_ownerId:string)=>false,
+ clearSchedulingAccess:async (_ownerId:string)=>{},
+ event:(_kind:string,_code?:string,_detail?:string)=>{}
+};
+function recordRoomEvent(kind:string,code?:string,detail?:string){roomCapabilities.event(kind,code,detail);}
 // Erase retired local progress only when its owner deletes their account.
 async function eraseRetiredProgress(ownerId){
  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(ownerId));
@@ -136,6 +147,7 @@ async function eraseRetiredProgress(ownerId){
 }
 const adapter={
  async available(code){const room=rooms.get(code);return !!room&&!room.closed&&roomExpires(room)>Date.now();},
+ async schedulingAccess(ownerId){return roomCapabilities.schedulingAccess(ownerId);},
  async announcement(){return site.snapshot();},
  async chatApplication(ownerId){return site.application(ownerId);},
  async applyChat(user){if((deletingOwners.get(user.id)||0)>Date.now())throw new HttpError(409,'Account deletion is in progress.');return site.apply(user);},
@@ -153,9 +165,9 @@ const adapter={
    const code=poolCode(env);if(rooms.has(code))continue;
    const engine=new RoomEngine({...data,code,mediaOrigin:env.SUPABASE_URL});
    if(accountChat)engine.authorizeChat({enable:false});
-   const meta={ownerId:data.ownerId,quizId:data.quiz.id,title:data.quiz.title,reportId:crypto.randomUUID(),expiresAt:Date.now()+LIFETIME};
+   const meta={ownerId:data.ownerId,quizId:data.quiz.id,title:data.quiz.title,reportId:crypto.randomUUID(),expiresAt:engine.createdAt+LIFETIME};
    const room=makeRoom(engine,meta);rooms.set(code,room);
-   try{await serial(room,()=>persist(room));return code;}catch(error){await serial(room,()=>purge(code));throw error;}
+   try{await serial(room,()=>persist(room));recordRoomEvent('room-created',code);return code;}catch(error){await serial(room,()=>purge(code));throw error;}
   }throw new HttpError(503,'No room code available; retry.');
  },
  async list(ownerId){return [...rooms].filter(([,r])=>!r.closed&&r.engine.phase!=='finished'&&r.meta.ownerId===ownerId&&roomExpires(r)>Date.now()).map(([code,r])=>({code,roomId:r.meta.reportId,quizId:r.meta.quizId,title:r.engine.title,phase:r.engine.phase,participants:r.engine.participantCount,expires:r.meta.expiresAt,study:r.engine.isSelfStudy,mode:r.engine.mode,paused:r.engine.autoplay.status==='paused'})).sort((a,b)=>b.expires-a.expires);},
@@ -194,7 +206,24 @@ const adapter={
      return {gameNumber:next.gameNumber};
    });
  },
- async purgeOwner(ownerId){deletingOwners.set(ownerId,Date.now()+120000);await eraseRetiredProgress(ownerId);for(const [code,r] of rooms)if(r.meta.ownerId===ownerId)await serial(r,()=>purge(code));if(env.CHAT_CODE_PEPPER){const key=await chatOwnerKey(env,ownerId);if(accessStore.account(key)||accessStore.attempt(key))await updateAccess(()=>accessStore.revoke(key));await site.eraseApplication(ownerId);}}
+ async scheduleHosting(code:string,ownerId:string,change?:HostingExtension){
+   const room=rooms.get(code);
+   if(!room)throw new HttpError(404,'Room not found.');
+   return serial(room,async()=>{
+     if(room.closed||roomExpires(room)<=Date.now())throw new HttpError(404,'Room not found.');
+     if((deletingOwners.get(ownerId)||0)>Date.now())throw new HttpError(409,'Account deletion is in progress.');
+     const {engine,meta}=room,schedule=hostingSchedule(engine,meta,ownerId,change);
+     if(schedule.expiresAt>meta.expiresAt){
+       const previousExpiry=meta.expiresAt,previousExtension=engine.extendedUntil;
+       meta.expiresAt=engine.extendedUntil=schedule.expiresAt;
+       try{await persist(room);}catch(error){meta.expiresAt=previousExpiry;engine.extendedUntil=previousExtension;throw error;}
+       recordRoomEvent('room-scheduled',code);
+       broadcast(room);
+     }
+     return schedule;
+   });
+ },
+ async purgeOwner(ownerId){deletingOwners.set(ownerId,Date.now()+120000);await eraseRetiredProgress(ownerId);await roomCapabilities.clearSchedulingAccess(ownerId);for(const [code,r] of rooms)if(r.meta.ownerId===ownerId)await serial(r,()=>purge(code));if(env.CHAT_CODE_PEPPER){const key=await chatOwnerKey(env,ownerId);if(accessStore.account(key)||accessStore.attempt(key))await updateAccess(()=>accessStore.revoke(key));await site.eraseApplication(ownerId);}}
 };
 Object.assign(adapter,{recordHosted:usage.recordHosted,hosted:usage.hosted,usage:usage.usage,accountMutation:usage.accountMutation,applyUsage:usage.applyUsage,eraseUsage:usage.erase,imageInUse:async(ownerId,url)=>[...rooms.values()].some(room=>!room.closed&&room.meta.ownerId===ownerId&&roomExpires(room)>Date.now()&&room.engine.usesImage(url))});
 const apiAdapter=pooledRooms(env,adapter);
@@ -209,11 +238,13 @@ function probeWindow(req){
  const key=req.socket.remoteAddress||'local',now=Date.now();let item=probes.get(key);
  if(!item){if(probes.size>=10_000)probes.delete(probes.keys().next().value);item={window:new RoomProbeWindow(),touched:now};probes.set(key,item);}item.touched=now;return item.window;
 }
-async function roomProbe(req,code){
+async function roomProbe(req,code,details=false){
  const window=probeWindow(req),result=window.probe(code);
  if(!result.allowed)throw new HttpError(429,'Too many room codes. Wait a minute and retry.');
- if(result.cached)return result.available;
- const available=await apiAdapter.available(code);window.settle(code,available);return available;
+ if(result.cached&&(!details||result.available===false))return {available:result.available===true};
+ const discovery=details?await apiAdapter.discover(code):{available:await adapter.available(code)};
+ if(!result.cached||result.available!==discovery.available)window.settle(code,discovery.available);
+ return discovery;
 }
 const verificationPolicy=req=>({check:()=>probeWindow(req).verification(new URL(req.url,'http://local').pathname.split('/')[3]),failed:()=>probeWindow(req).verification(new URL(req.url,'http://local').pathname.split('/')[3],true)});
 function webRequest(req){return new Request(`http://${req.headers.host||`${host}:${port}`}${req.url}`,{method:req.method,headers:req.headers,...(!['GET','HEAD'].includes(req.method)?{body:req,duplex:'half'}:{})});}
@@ -223,28 +254,28 @@ let localExtension=null;
 if(port>0&&['127.0.0.1','localhost','::1'].includes(host)){
   const extensionModule=pathToFileURL(join(root,'.local','dev-extension.mjs'));
   let module;try{module=await import(extensionModule.href);}catch(error){if(error.code!=='ERR_MODULE_NOT_FOUND'||error.url!==extensionModule.href)throw error;}
-  if(module)localExtension=await module.createDevExtension({env,stateDir,port,site,usage,rooms,adapter,serial,persist,persistConversation,broadcast,sendConversation,roomExpires,accountChatAccess,accessStore,updateAccess});
+  if(module)localExtension=await module.createDevExtension({env,stateDir,port,site,usage,rooms,adapter,roomCapabilities,serial,persist,persistConversation,broadcast,broadcastConversation,sendConversation,roomExpires,accountChatAccess,accessStore,updateAccess});
 }
 const server=http.createServer(async(req,res)=>{
+ if(req.url.startsWith('/api/')&&!rateLimit(req))return nodeResponse(res,json({error:'Too many requests. Please wait a minute.'},429));
  try{
   const extensionResponse=localExtension?await localExtension(webRequest(req),req.socket.remoteAddress):null;
   if(extensionResponse)return nodeResponse(res,extensionResponse);
  }catch{return nodeResponse(res,json({error:'The local extension could not complete this request.'},503));}
  try{
   if(req.url.startsWith('/api/')){
-   if(!rateLimit(req))return nodeResponse(res,json({error:'Too many requests. Please wait a minute.'},429));
    const request=webRequest(req),url=new URL(request.url),image=url.pathname.match(/^\/api\/rooms\/(\d{6})\/media\/([a-f0-9-]{36})(\/plain)?$/);
    if(!originAllowed(request,env))return nodeResponse(res,json({error:'This website origin is not allowed.'},403));
    const relay=await handleRoomRelay(request,env,adapter,claimRelay);if(relay)return nodeResponse(res,relay);
    if(!roomPeerRequestAllowed(request,env))return nodeResponse(res,json({error:'Endpoint not found.'},404));
    const check=url.pathname.match(/^\/api\/rooms\/(\d{6})$/);
    if(check&&request.method==='GET'){
-    try{const discovery=await roomProbe(req,check[1])?await apiAdapter.discover(check[1]):{available:false};return nodeResponse(res,responseHeaders(request,env,discovery.available?json(discovery):json({error:'Room is not available.'},404)));}
+    try{const discovery=await roomProbe(req,check[1],true);return nodeResponse(res,responseHeaders(request,env,discovery.available?json(discovery):json({error:'Room is not available.'},404)));}
     catch(error){const response=json({error:error.message},error.status||503);if(error.status===429)response.headers.set('Retry-After','60');return nodeResponse(res,responseHeaders(request,env,response));}
    }
    if(image&&request.method==='GET'){
      if(!originAllowed(request,env))return nodeResponse(res,json({error:'This website origin is not allowed.'},403));
-     try{if(!await roomProbe(req,image[1]))return nodeResponse(res,responseHeaders(request,env,json({error:'Quiz not found.'},404)));}
+     try{if(!(await roomProbe(req,image[1])).available)return nodeResponse(res,responseHeaders(request,env,json({error:'Quiz not found.'},404)));}
      catch(error){const response=json({error:error.message},error.status||503);if(error.status===429)response.headers.set('Retry-After','60');return nodeResponse(res,responseHeaders(request,env,response));}
      const room=rooms.get(image[1]);
      if(!room||room.closed||roomExpires(room)<=Date.now())return nodeResponse(res,json({error:'Quiz not found.'},404));
@@ -253,7 +284,9 @@ const server=http.createServer(async(req,res)=>{
      if(room.closed||room.engine!==engine)return nodeResponse(res,json({error:'Quiz not found.'},404));
      return nodeResponse(res,responseHeaders(request,env,mediaRange(response,request)));
    }
-   return nodeResponse(res,await handleApi(request,env,apiAdapter));
+   const response=await handleApi(request,env,apiAdapter);
+   if(response.status>=500)recordRoomEvent('request-error',url.pathname.match(/^\/api\/rooms\/(\d{6})/)?.[1],'HTTP_'+response.status);
+   return nodeResponse(res,response);
   }
   if(!['GET','HEAD'].includes(req.method)){res.writeHead(405);return res.end();}
   let pathname;try{pathname=decodeURIComponent(new URL(req.url,'http://localhost').pathname);}catch{res.writeHead(400);return res.end();}
@@ -281,7 +314,7 @@ server.on('upgrade',async(req,socket,head)=>{
   siteWss.handleUpgrade(req,socket,head,ws=>{void site.subscribe(ws);});return;
  }
  const code=new URL(request.url).pathname.match(/^\/api\/rooms\/(\d{6})\/ws$/)?.[1],room=rooms.get(code);
- try{if(code&&!await roomProbe(req,code)){socket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');socket.destroy();return;}}
+ try{if(code&&!(await roomProbe(req,code)).available){socket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');socket.destroy();return;}}
  catch{socket.write('HTTP/1.1 429 Too Many Requests\r\nRetry-After: 60\r\nConnection: close\r\n\r\n');socket.destroy();return;}
  if(!room||room.closed||roomExpires(room)<=Date.now()){socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');socket.destroy();return;}
  wss.handleUpgrade(req,socket,head,ws=>{
@@ -414,12 +447,14 @@ server.on('upgrade',async(req,socket,head)=>{
       }catch(error){
         authFailure();
         await persistTransition();
+        if(message.type!=='chat_typing')recordRoomEvent('room-error',room.engine.code,error.code||'ROOM_REQUEST_FAILED');
         if(message.type!=='chat_typing')send(ws,{...safeError(error,message),...(CONVERSATION_COMMANDS.has(message?.type)||message?.type==='chat_subscribe'?{scope:'conversation',requestId:message.requestId}:{})});
       }
     }).catch(()=>{});
   });
-  ws.on('close',()=>{
+  ws.on('close',code=>{
     clearTimeout(authTimer);
+    if(code===1006||code===1013)recordRoomEvent('connection-lost',room.engine.code,'WS_'+code);
     serial(room,async()=>{
       room.clients.delete(ws);
       if(room.closed||!identity.role||identity.superseded)return;

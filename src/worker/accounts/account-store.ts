@@ -148,15 +148,19 @@ export class AccountRooms extends DurableObject<WorkerEnv> {
       });
     }catch{return {ok:false,status:503,message:'Chat activation is temporarily unavailable.'};}
   }
-  add(code,expires){
+  async schedulingAccess(){return await this.ctx.storage.get('room-scheduling') === true;}
+  add(code,expires,extend=false){
     const closing=this.ctx.storage.sql.exec<{until_ms: number}>('SELECT until_ms FROM closing WHERE id=1').toArray()[0];
     if(closing?.until_ms>Date.now())return false;
-    this.ctx.storage.sql.exec('INSERT OR REPLACE INTO rooms VALUES(?,?)',code,expires);return true;
+    this.ctx.storage.sql.exec(extend
+      ? 'INSERT INTO rooms VALUES(?,?) ON CONFLICT(code) DO UPDATE SET expires=MAX(rooms.expires,excluded.expires)'
+      : 'INSERT OR REPLACE INTO rooms VALUES(?,?)',code,expires);
+    return true;
   }
   list(){this.ctx.storage.sql.exec('DELETE FROM rooms WHERE expires < ?',Date.now());return this.ctx.storage.sql.exec<{code: string; expires: number}>('SELECT code,expires FROM rooms').toArray();}
   async beginDelete(){const until=Date.now()+120000;this.ctx.storage.sql.exec('INSERT OR REPLACE INTO closing(id,until_ms) VALUES(1,?)',until);await this.ctx.storage.setAlarm(until);return this.list();}
   remove(code,expires){this.ctx.storage.sql.exec('DELETE FROM rooms WHERE code=? AND expires=?',code,expires);}
-  clear(){this.ctx.storage.sql.exec('DELETE FROM rooms');this.ctx.storage.sql.exec('DROP TABLE IF EXISTS learning_progress');}
+  async clear(){this.ctx.storage.sql.exec('DELETE FROM rooms');this.ctx.storage.sql.exec('DROP TABLE IF EXISTS learning_progress');await this.ctx.storage.delete('room-scheduling');}
   async alarm(){
     const sql=this.ctx.storage.sql;sql.exec('DELETE FROM closing WHERE until_ms <= ?',Date.now());
     if(sql.exec("SELECT name FROM sqlite_master WHERE type='table' AND name='chat_applications'").toArray().length){

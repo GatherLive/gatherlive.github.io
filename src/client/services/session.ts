@@ -14,7 +14,7 @@ export function createServicesSession(context: AppContext) {
         S.session = session;
         // Detach old refreshes when signing out or replacing an account session.
         refreshInFlight = null;
-        if(previousUser!==(session?.user?.id||'')){S.chatAccessCache=null;S.hostedQuizzes={};S.accountUsage=null;S.reportPage=0;S.reportTotal=null;S.dashboardTab='quizzes';S.search='';S.filter='';S.quizHostFilter='all';S.quizSort='updated';S.quizSearchOpen=false;S.quizFiltersOpen=false;}
+        if(previousUser!==(session?.user?.id||'')){S.chatAccessCache=null;S.hostedQuizzes={};S.accountUsage=null;S.quizzes=[];S.reports=[];S.openRooms=[];S.roomsError='';S.draft=null;S.dirty=false;S.reportPage=0;S.reportTotal=null;S.dashboardTab='quizzes';S.search='';S.filter='';S.quizHostFilter='all';S.quizSort='updated';S.quizSearchOpen=false;S.quizFiltersOpen=false;}
         try {
             if (session) localStorage.setItem('gather.session', JSON.stringify(session));
             else localStorage.removeItem('gather.session');

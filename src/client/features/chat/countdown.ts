@@ -2,7 +2,11 @@ import {esc} from '../../core/dom.js';
 
 export function countdownLabel(endsAt, now) {
   const seconds = Math.max(0, Math.ceil((endsAt - now) / 1000));
-  return Number.isFinite(seconds) ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` : '0:00';
+  if (!Number.isFinite(seconds)) return '0:00';
+  const pad = value => String(value).padStart(2, '0');
+  if (seconds <= 3600) return `${Math.floor(seconds / 60)}:${pad(seconds % 60)}`;
+  const days = Math.floor(seconds / 86400), hours = Math.floor(seconds / 3600) % 24;
+  return `${days ? days + 'd ' : ''}${pad(hours)}:${pad(Math.floor(seconds / 60) % 60)}:${pad(seconds % 60)}`;
 }
 
 export function announcementText(item, now) {

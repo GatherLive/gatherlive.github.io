@@ -252,6 +252,7 @@ export class RoomEngine {
   declare deadline: number | null;
   declare _answerCount: number;
   declare createdAt: number;
+  declare extendedUntil?: number;
   declare updatedAt: number;
   declare locked: boolean;
   declare players: Map<string, RoomPlayer>;
@@ -387,6 +388,7 @@ export class RoomEngine {
     this.questionTimings = clone(raw.questionTimings ?? {});
     this.deadline = raw.deadline;
     this.createdAt = raw.createdAt;
+    this.extendedUntil = Number.isFinite(raw.extendedUntil) ? raw.extendedUntil : undefined;
     this.updatedAt = raw.updatedAt;
     this.locked = !!raw.locked;
     this.players = new Map((raw.players ?? []).map((p) => [p.id, { ...clone(p), overallScore: p.overallScore ?? p.score }]));
@@ -413,7 +415,7 @@ export class RoomEngine {
     const eligibility=this.justForFunPlayers.size?{justForFunPlayers:[...this.justForFunPlayers]}:{};
     const replay=this.gameReportId?{gameNumber:this.gameNumber,gameReportId:this.gameReportId,replaySource:this.replaySource}:{};
     const adjustments=this.lifeHistory.undo.length||this.lifeHistory.redo.length?{lifeHistory:this.lifeHistory}:{};
-    return clone({ version: 1, code: this.code, joinVerificationSecret: this.joinVerificationSecret, ownerId: this.ownerId, capacityLimit: this.capacityLimit, chatUnlocked: this.chatUnlocked, quiz: this.quiz, imagePlan: this.imagePlan, mediaGate:this.mediaGate, settings: this.settings, ...(includeConversation?{conversation:this.conversation.serialize()}:{}), phase: this.phase, phaseSince: this.phaseSince, autoplay: this.autoplay, mode: this.mode, hostPlayerId: this.hostPlayerId, ...(this.hostAvatar?{hostAvatar:this.hostAvatar}:{}), questionIndex: this.questionIndex, roundIndex: this.roundIndex, roundResults: this.roundResults, startedAt: this.startedAt, finishedAt: this.finishedAt, questionTimings: this.questionTimings, deadline: this.deadline, createdAt: this.createdAt, updatedAt: this.updatedAt, locked: this.locked, players: includePlayers ? [...this.players.values()] : [], winners: this.winners, drawnPlayerIds: [...this.drawnPlayerIds], draws: this.draws,...competition,...eligibility,...replay,...adjustments });
+    return clone({ version: 1, code: this.code, joinVerificationSecret: this.joinVerificationSecret, ownerId: this.ownerId, capacityLimit: this.capacityLimit, chatUnlocked: this.chatUnlocked, quiz: this.quiz, imagePlan: this.imagePlan, mediaGate:this.mediaGate, settings: this.settings, ...(includeConversation?{conversation:this.conversation.serialize()}:{}), phase: this.phase, phaseSince: this.phaseSince, autoplay: this.autoplay, mode: this.mode, hostPlayerId: this.hostPlayerId, ...(this.hostAvatar?{hostAvatar:this.hostAvatar}:{}), questionIndex: this.questionIndex, roundIndex: this.roundIndex, roundResults: this.roundResults, startedAt: this.startedAt, finishedAt: this.finishedAt, questionTimings: this.questionTimings, deadline: this.deadline, createdAt: this.createdAt, extendedUntil: this.extendedUntil, updatedAt: this.updatedAt, locked: this.locked, players: includePlayers ? [...this.players.values()] : [], winners: this.winners, drawnPlayerIds: [...this.drawnPlayerIds], draws: this.draws,...competition,...eligibility,...replay,...adjustments });
   }
   _limitCompetitionSeats() {
     const competition=this.settings.competition;
@@ -437,6 +439,7 @@ export class RoomEngine {
     const phase=this.chatPhase;
     return phase==='reveal'&&this.competitionReview&&!this.competitionReview.applied?'question':phase;
   }
+  get hostingExpiresAt() { return this.extendedUntil ?? this.createdAt + ROOM_LIFETIME_MS; }
   conversationSnapshot(identity: RoomIdentity) {
     return this.conversation.snapshot(identity,this.chatPhase,this.announcementPhase);
   }
@@ -562,6 +565,7 @@ export class RoomEngine {
     next.replaySource=replay.source;
     // The room retains its original expiry and players keep their resume credentials.
     next.createdAt=this.createdAt;
+    next.extendedUntil=this.extendedUntil;
     next.mode=this.mode;
     next.hostAvatar=this.hostAvatar;
     next.hostPlayerId=this.hostPlayerId;
@@ -917,10 +921,10 @@ export class RoomEngine {
   _autoplayStart(start, now: number) {
     let at=now;
     if(start?.mode==='keep'&&this.autoplay.startsAt!==null)at=Math.max(now,this.autoplay.startsAt);
-    else if(start?.mode==='delay'&&Number.isInteger(start.seconds)&&start.seconds>0)at=now+start.seconds*1000;
-    else if(start?.mode==='time'&&Number.isSafeInteger(start.at)&&start.at>now)at=start.at;
+    else if(start?.mode==='delay'&&Number.isInteger(start.seconds)&&start.seconds>0&&start.seconds<=3600)at=now+start.seconds*1000;
+    else if(start?.mode==='time'&&Number.isSafeInteger(start.at)&&start.at>now&&start.at<now+ROOM_LIFETIME_MS)at=start.at;
     else if(start?.mode!=='now')fail('INVALID_SETTINGS','Choose a start time in the future.');
-    if(at>=this.createdAt+ROOM_LIFETIME_MS)fail('INVALID_SETTINGS','Choose a time before this room expires.');
+    if(at>=this.hostingExpiresAt)fail('INVALID_SETTINGS','Choose a time before this room expires.');
     return at;
   }
   _resumeQuestionClock(now: number) {
@@ -969,7 +973,7 @@ export class RoomEngine {
     }else if(message.action==='resume'&&auto.status==='paused'){
       const pausedFor=Math.max(0,now-auto.pausedAt);
       const startsAt=this.phase==='lobby'?Math.max(now,(auto.startsAt??auto.pausedAt)+pausedFor):null;
-      if(startsAt!==null&&startsAt>=this.createdAt+ROOM_LIFETIME_MS)fail('INVALID_SETTINGS','Choose a time before this room expires.');
+      if(startsAt!==null&&startsAt>=this.hostingExpiresAt)fail('INVALID_SETTINGS','Choose a time before this room expires.');
       this._resumeQuestionClock(now);
       this.phaseSince+=pausedFor;
       Object.assign(auto,{status:auto.resumeTo??'running',startsAt,pausedAt:null,resumeTo:undefined,pauseReason:undefined,activityAt:now});
@@ -1037,7 +1041,7 @@ export class RoomEngine {
     if(message.type==='avatar_update')return this._updateAvatar(identity,message.avatar);
     if(CONVERSATION_COMMANDS.has(message.type)){
       if(identity?.role==='host'&&identity.userId!=null&&identity.userId!==this.ownerId)fail('FORBIDDEN','Only the host can control this quiz.');
-      return this.conversation.command(identity,message,{phase:this.chatPhase,announcementPhase:this.announcementPhase,players:this.players,now:this.now(),hostPlayerId:this.hostPlayerId,hostAvatar:this.hostAvatar});
+      return this.conversation.command(identity,message,{phase:this.chatPhase,announcementPhase:this.announcementPhase,players:this.players,now:this.now(),hostPlayerId:this.hostPlayerId,hostAvatar:this.hostAvatar,extendedUntil:this.extendedUntil});
     }
     if (identity?.role === 'player') {
       if (message.type !== 'answer') fail('FORBIDDEN', 'Only the host can control the quiz.');
@@ -1156,6 +1160,7 @@ export class RoomEngine {
       requestId:typeof message.requestId==='string'&&message.requestId.length<=80?message.requestId:undefined};
   }
   _queueQuestion(index) {
+    if (this.phase === 'lobby' && this.conversation.announcement?.removeOnStart) this.conversation.finish();
     this._clearLifeHistory();
     this.competitionReview=null;
     if(this.settings.competition&&this.phase==='lobby'){
@@ -1342,9 +1347,6 @@ export class RoomEngine {
       .sort((a,b)=>(a.joinOrder??0)-(b.joinOrder??0)||a.joinedAt-b.joinedAt||a.id.localeCompare(b.id));
     const gameReveal=this.settings.game?.reveal;
     const gameTurns=gameReveal==='turns'||gameReveal==='auto';
-    const reveal=gameReveal&&(gameTurns?'turns':'all');
-    const turns=gameReveal?gameTurns:q.competition?.publicAnswers&&q.competition.reveal==='turns';
-    if(turns&&this.competitionRevealCount++%2===1)roster.reverse();
 
     const counts=new Map<string,number>();
     const keyFor=answer=>typeof answer==='string'?(choice?answer:competitiveText(answer)):'';
@@ -1363,10 +1365,24 @@ export class RoomEngine {
       else if(!unique&&key===match)reason='host-match';
       return {playerId:player.id,name:player.name,answer,reason};
     });
+    const hasAnswers=rows.some(row=>row.answer!==null);
+    const turns=hasAnswers&&(gameReveal?gameTurns:q.competition?.publicAnswers&&q.competition.reveal==='turns');
+    const reveal=gameReveal&&(turns?'turns':'all');
+    if(turns&&this.competitionRevealCount++%2===1)rows.reverse();
     this.competitionReview={...(unique?{id:crypto.randomUUID()}:{}),questionId:q.id,rows,revealed:turns?0:rows.length,applied:false,
       ...(reveal?{reveal}:{}),
-      ...(gameReveal==='auto'&&rows.length?{autoRevealAt:this._scheduleReveal()}:{})};
-    if((!unique&&!turns)||!rows.length)this._applyReview();
+      ...(gameReveal==='auto'&&turns?{autoRevealAt:this._scheduleReveal()}:{})};
+    if(!hasAnswers||(!unique&&!turns))this._applyReview();
+  }
+  settleRestoredUnansweredReview() {
+    const review=this.competitionReview;
+    if(this.phase!=='reveal'||!review||review.applied||review.rows.some(row=>row.answer!==null))return false;
+    // Earlier turns can already have charged lives and set elimination order.
+    if(review.revealed===0&&review.reveal==='turns')review.reveal='all';
+    review.revealed=review.rows.length;
+    delete review.autoRevealAt;
+    this._applyReview();
+    return true;
   }
   _applyReview(revealTurn?: number) {
     const review=this.competitionReview;
@@ -1391,7 +1407,7 @@ export class RoomEngine {
     }
     review.applied=true;
     this.phaseSince=this.now();
-    if(this.autoplay.status==='running')this.autoplay.activityAt=this.phaseSince;
+    if(this.autoplay.status==='running'&&review.rows.some(row=>row.answer!==null))this.autoplay.activityAt=this.phaseSince;
     this._standings=null;
     this._touch();
   }
@@ -1777,7 +1793,7 @@ export class RoomEngine {
       status, startsAt: status==='running'?startsAt:null, nextAt: this._autoplayDeadline(result.serverNow),
       clockPaused, ...(pauseReason&&status==='paused'?{pauseReason}:{}),
       ...(clockPaused||forHost?{pausedAt}:{}),
-      ...(forHost?{options:{...options},latestStartAt:this.createdAt+ROOM_LIFETIME_MS}: {})
+      ...(forHost?{options:{...options},latestStartAt:this.hostingExpiresAt}: {})
     };
     if(forHost&&status==='running'&&(!this.competitionReview||this.competitionReview.applied)){
       result.autoplay.estimatedFinishAt=this._estimatedAutoplayFinish(result.serverNow,result.autoplay.nextAt);
@@ -1790,6 +1806,7 @@ export class RoomEngine {
     }
     if(media===2&&this.phase==='countdown'&&this.mediaGate)result.mediaPreparation={token:this.mediaGate.token,ids:[...this.mediaGate.ids]};
     if(forHost&&this.phase==='countdown'&&this.mediaGate)result.mediaProgress=this.mediaStatus();
+    if(forHost&&this.extendedUntil)result.extendedHosting=true;
     if(media&&this.phase!=='question')result.imageManifest=this.phase==='finished'?[]:this.imageManifest();
     const me = this._me(playerId);
     if (me) result.me = me;

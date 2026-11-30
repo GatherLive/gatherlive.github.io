@@ -2,7 +2,7 @@ import {esc} from '../../core/dom.js';
 import type {AvatarProfile} from '../../../shared/avatars/profile.js';
 import {loadBoringAvatars, loadDiceBear, loadMultiavatar, normalizeAvatar} from './providers/browser.js';
 
-type AvatarSize = 'chat' | 'room' | 'stage' | 'preview';
+type AvatarSize = 'chat' | 'room' | 'stage' | 'preview' | 'gallery';
 const images = new Map<string, Promise<string>>();
 const waitingForViewport = new Set<HTMLElement>();
 let viewport: IntersectionObserver | undefined;
