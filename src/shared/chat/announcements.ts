@@ -1,3 +1,22 @@
+function invalid(message: string): never {
+  const error = new Error(message);
+  error.name = 'EngineError';
+  throw error;
+}
+
+export function announcementSchedule(body: string, at: unknown, now: number, expiresAt: number) {
+  const markers = [...body.matchAll(/\{time\}/giu)];
+  if (at == null) {
+    if (markers.length) invalid('Choose a date and time for {time}.');
+    return null;
+  }
+  if (typeof at !== 'number' || !Number.isSafeInteger(at) || at <= now || at >= expiresAt)
+    invalid('Choose a future date and time before the room expires.');
+  if (markers.length > 1) invalid('Use {time} once.');
+  const start = markers[0]?.index ?? body.length;
+  return {at, start, end: start + (markers[0]?.[0].length ?? 0)};
+}
+
 // A countdown is one deadline, persisted with the announcement. No per-second writes.
 export function announcementCountdown(body: string, now: number, extendedUntil?: number) {
   const tokens = [...body.matchAll(/\{([^{}]*)\}/gu)].filter(match => /^[\s+\-\d.]*[dhm]?\s*$/iu.test(match[1]));

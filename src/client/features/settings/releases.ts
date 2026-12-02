@@ -1,4 +1,11 @@
 export const RELEASES=[
+ {version:'1.10.0',date:'2026-12-02',title:'Faster browsing and room controls',changes:[
+   'Open recent quiz lists right away and refresh them in the background.',
+   'Post room polls and announce a start date and time.',
+   'Add questions or host another saved quiz in the same room.',
+   'Use advanced game settings and assign teams in the lobby.',
+   'Save a basic results grid automatically, with points and lives when used.'
+ ]},
  {version:'1.9.0',date:'2026-11-30',title:'Scheduled hosting and Blog',changes:[
    'Approved hosts can keep a room open for up to seven days and schedule longer announcements.',
    'Find the Blog in Settings › About Gather.',

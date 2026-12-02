@@ -33,8 +33,9 @@ export async function authorize(engine,meta,env,message,verification?: {check?: 
 }
 export function safeError(error, command?: DataRecord) {
   const scope=command?.type==='autoplay'?'autoplay':command?.type==='room_mode'?'room-mode':command?.type==='room_player_results'?'room-player-results':command?.type==='room_game_lives'?'room-game-lives':null;
-  const reference=scope&&typeof command.requestId==='string'&&command.requestId.length<=80;
-  return {type:'error',...(error.name === 'EngineError' ? {code: error.code} : {}),message:error.status || error.name === 'EngineError' ? error.message : 'The room could not complete that action. Please retry.',...(reference?{scope,requestId:command.requestId}:{})};
+  const roomScope=['room_game_settings','game_reveal'].includes(command?.type)?'room-game-settings':command?.type==='room_teams'?'room-teams':scope;
+  const reference=roomScope&&typeof command.requestId==='string'&&command.requestId.length<=80;
+  return {type:'error',...(error.name === 'EngineError' ? {code: error.code} : {}),message:error.status || error.name === 'EngineError' ? error.message : 'The room could not complete that action. Please retry.',...(reference?{scope:roomScope,requestId:command.requestId}:{})};
 }
 /** Share expensive public state construction, keeping each participant's answer separate. */
 export function snapshotBatch(engine, encoded = false, reportId?: string) {
@@ -58,7 +59,7 @@ export function allowMessage(identity,now=Date.now(),type='') {
     identity.avatarUpdatedAt=now;return true;
   }
   // Chat spam must not consume a participant's answer allowance.
-  const typing=type==='chat_typing',social=/^(?:chat_|announce$)/.test(type);
+  const typing=type==='chat_typing',social=/^(?:chat_|announce(?:_|$))/.test(type);
   const windowKey=typing?'typingWindowStart':social?'chatWindowStart':'windowStart';
   const countKey=typing?'typingMessages':social?'chatMessages':'messages';
   const windowStart=identity[windowKey] ?? now;

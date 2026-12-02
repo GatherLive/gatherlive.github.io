@@ -42,13 +42,12 @@ export function createAppStartup(context: AppContext) {
                 history.replaceState(null, '', `${location.pathname}${location.search}${recovery ? '#reset' : '#dashboard'}`);
             }
             if (S.session) {
-                try {
-                    if ((S.session.expires_at || 0) * 1000 < Date.now() + 30000)
-                        await refreshToken();
-                    else
-                        scheduleRefresh();
-                }
-                catch { }
+                if ((S.session.expires_at || 0) * 1000 < Date.now() + 30000) {
+                    const oldPath=location.hash;
+                    void refreshToken().catch(() => {
+                        if (!S.session && location.hash===oldPath) void route();
+                    });
+                } else scheduleRefresh();
             }
             context.siteNews.start();
             await route();

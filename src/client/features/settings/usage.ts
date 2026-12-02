@@ -5,7 +5,7 @@ import {USAGE_LABELS} from '../../core/usage.js';
 const number=value=>Number(value).toLocaleString();
 export const DELETE_RESOURCES={quizzes:{title:'Delete all quizzes',noun:'saved quizzes',description:'Every saved quiz will be deleted. Saved results and open rooms will remain.'},images:{title:'Delete all images',noun:'uploaded images',description:'Every uploaded image will be deleted. Those images will stop appearing in quizzes and results. Close open rooms first.'},results:{title:'Delete all detailed results',noun:'saved detailed results',description:'Every saved detailed result will be deleted. Saved summaries will remain.'}};
 export function usageSettings(data,error=''){
- if(!data)return `<section class="settings-group"><p class="settings-load" role="status">${error?esc(error):'<span class="spinner" aria-hidden="true"></span>Loading usage…'}</p>${error?'<button class="btn" data-action="refresh-usage">Try again</button>':''}</section>`;
+ if(!data)return `<section class="settings-group"><p class="settings-load" role="status">${error?esc(error):'<span id="usage-loading"></span>'}</p>${error?'<button class="btn" data-action="refresh-usage">Try again</button>':''}</section>`;
  const {used,limits,request}=data,pending=request?.status==='pending',cooldown=request?.status==='declined'&&Date.now()-request.updatedAt<7*86400000;
  const metric=key=>{const count=used[key],limit=limits[key],over=count>=limit;return `<div class="usage-row"><div><h2>${USAGE_LABELS[key]}</h2><span class="usage-amount ${over?'usage-at-limit':''}"><strong>${number(count)}</strong> / ${number(limit)}</span></div><meter value="${Math.min(count,limit)}" min="0" max="${limit}" aria-label="${USAGE_LABELS[key]}: ${number(count)} of ${number(limit)} used"></meter></div>`;};
 

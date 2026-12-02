@@ -10,7 +10,15 @@ export function countdownLabel(endsAt, now) {
 }
 
 export function announcementText(item, now) {
-  const {text, countdown} = item;
+  const {text, countdown, schedule} = item;
+  if (schedule && Number.isFinite(schedule.at) && schedule.at > 0 && schedule.at < 8.64e15 &&
+      Number.isInteger(schedule.start) && Number.isInteger(schedule.end) &&
+      schedule.start >= 0 && schedule.start <= schedule.end && schedule.end <= text.length) {
+    const date = new Date(schedule.at);
+    const label = date.toLocaleString([], {month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short'});
+    const time = `<time class="announcement-date" datetime="${date.toISOString()}">${esc(label)}</time>`;
+    return schedule.start === text.length ? esc(text) + ' · ' + time : esc(text.slice(0, schedule.start)) + time + esc(text.slice(schedule.end));
+  }
   if (!countdown || !Number.isFinite(countdown.endsAt) || Math.abs(countdown.endsAt) > 8.64e15 || !Number.isInteger(countdown.start) || !Number.isInteger(countdown.end) || countdown.start < 0 || countdown.end <= countdown.start || countdown.end > text.length) return esc(text);
   return esc(text.slice(0, countdown.start)) + `<time class="announcement-countdown${now >= countdown.endsAt ? ' is-finished' : ''}" role="timer" aria-live="off" aria-label="Time remaining" datetime="${new Date(countdown.endsAt).toISOString()}" data-announcement-countdown>${countdownLabel(countdown.endsAt, now)}</time>` + esc(text.slice(countdown.end));
 }

@@ -2,6 +2,7 @@ import {accountApi,accountUsage} from '../account/api.js';
 import {effectiveParticipants} from '../account/usage.js';
 import {saveAccountReport} from '../account/reports.js';
 import {unaskedQuestions} from '../quiz/replay.js';
+import type {RoomQuizChange} from '../types.js';
 // Shared HTTP API. The same handlers run locally and in Cloudflare Workers.
 export class HttpError extends Error {
   declare status: number;
@@ -92,6 +93,15 @@ export async function authenticate(env, token) {
   if (!user?.id || !user.email) throw new HttpError(401,'Please sign in again.');
   return user;
 }
+async function noteHosted(env,rooms,token,ownerId,quizId){
+  const hostedAt=Date.now();
+  try{
+    if(rooms.recordHosted) await rooms.recordHosted(ownerId,quizId,hostedAt);
+    else await supabase(env,'/rest/v1/rpc/giveaway_record_hosted',token,{method:'POST',body:JSON.stringify({quiz:quizId})});
+  }catch{/* Hosting remains available if its optional history cannot refresh. */}
+  return hostedAt;
+}
+
 export async function handleApi(request, env, rooms) {
   try {
     if (!originAllowed(request,env)) throw new HttpError(403,'This website origin is not allowed.');
@@ -126,8 +136,7 @@ export async function handleApi(request, env, rooms) {
       settings.participantLimit=effectiveParticipants(settings,usage.limits.participants);
       const study=body.study===true;
       const code=await rooms.create({ownerId:user.id,quiz,settings,capacityLimit:usage.limits.participants,study});
-      const hostedAt=study?null:Date.now();
-      if(hostedAt!==null)try{if(rooms.recordHosted)await rooms.recordHosted(user.id,quiz.id,hostedAt);else await supabase(env,'/rest/v1/rpc/giveaway_record_hosted',token,{method:'POST',body:JSON.stringify({quiz:quiz.id})});}catch{/* Room creation remains successful if optional history cannot refresh. */}
+      const hostedAt=study?null:await noteHosted(env,rooms,token,user.id,quiz.id);
       response=json({code,hostedAt,study},201);
     } else if (pathname === '/api/rooms' && request.method === 'GET') {
       const user=await authenticate(env,bearer(request));
@@ -171,9 +180,36 @@ export async function handleApi(request, env, rooms) {
       response=json({report:await rooms.report(pathname.split('/')[3],user.id)});
     } else if (/^\/api\/rooms\/\d{6}\/report$/.test(pathname) && request.method === 'POST') {
       const token=bearer(request), user=await authenticate(env,token), code=pathname.split('/')[3];
-      const report=await rooms.report(code,user.id);
       const body=request.body&&request.headers.get('Content-Length')!=='0'?await readJson(request,1024):{};
+      const report=await rooms.report(code,user.id,body?.detailed!==true);
       response=json(await saveAccountReport(env,rooms,user,token,{...report,code},body));
+    } else if (/^\/api\/rooms\/\d{6}\/quiz$/.test(pathname) && request.method === 'POST') {
+      const token=bearer(request),user=await authenticate(env,token),code=pathname.split('/')[3];
+      const body=await readJson(request,65_536),uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+      if(!['continue','restart'].includes(body?.mode)||typeof body.quizId!=='string'||!uuid.test(body.quizId)||
+         typeof body.reportId!=='string'||!uuid.test(body.reportId))throw new HttpError(400,'Choose a saved quiz.');
+      if(body.settingsSource!==undefined&&!['room','saved'].includes(body.settingsSource))throw new HttpError(400,'Choose which settings to use.');
+      if(body.mode==='continue'&&(!Array.isArray(body.questionIds)||!body.questionIds.length||body.questionIds.length>500||
+         body.questionIds.some(id=>typeof id!=='string'||!id||id.length>80)||new Set(body.questionIds).size!==body.questionIds.length||
+         typeof body.atQuestion!=='string'||!body.atQuestion||body.atQuestion.length>117))
+        throw new HttpError(400,'Choose which questions to add.');
+      const [quiz]=await supabase(env,`/rest/v1/giveaway_quizzes?id=eq.${body.quizId}&owner_id=eq.${user.id}&select=id,title,description,questions,settings`,token);
+      if(!quiz)throw new HttpError(404,'Saved quiz not found.');
+      let questions=quiz.questions;
+      if(!Array.isArray(questions))throw new HttpError(400,'This saved quiz does not have questions.');
+      if(body.mode==='continue'){
+        const selected=new Set(body.questionIds);
+        questions=questions.filter(question=>selected.has(question?.id));
+        if(questions.length!==selected.size)throw new HttpError(409,'The saved quiz changed. Select its questions again.');
+      }else{
+        const report=await rooms.report(code,user.id,true);
+        if(report.id!==body.reportId)throw new HttpError(409,'This room has moved to another quiz.');
+        await saveAccountReport(env,rooms,user,token,{...report,code},{reportId:body.reportId,automatic:true});
+      }
+      const change: RoomQuizChange={mode:body.mode,reportId:body.reportId,quiz:{...quiz,questions},settingsSource:body.settingsSource,
+        ...(body.mode==='continue'?{questionIds:body.questionIds,atQuestion:body.atQuestion}:{})};
+      const result=await rooms.changeSavedQuiz(code,user.id,change);
+      response=json({...result,...(body.mode==='restart'?{hostedAt:await noteHosted(env,rooms,token,user.id,quiz.id)}:{})});
     } else if (/^\/api\/rooms\/\d{6}\/replay$/.test(pathname) && request.method === 'POST') {
       const token=bearer(request),user=await authenticate(env,token),code=pathname.split('/')[3];
       const body=await readJson(request,1024);

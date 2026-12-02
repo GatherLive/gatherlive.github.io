@@ -1,4 +1,31 @@
 /* Gather reports share the site's frame, type and quiet controls. */
+.basic-report-section { margin-block: 24px; }
+.basic-report-heading { display:flex; align-items:center; justify-content:space-between; gap:8px 16px; flex-wrap:wrap; margin-bottom:8px; }
+.basic-report-key { margin:0; }
+.basic-report-empty { margin-top:10px; }
+.basic-report-pager { display:flex; align-items:center; gap:4px; }
+.basic-report-pager > span { padding-inline-end:4px; }
+.basic-report-table { overflow-x:auto; border-block:1px solid var(--line); }
+.basic-report-table table { width:100%; border-collapse:collapse; font-size:13px; }
+.basic-report-table th, .basic-report-table td { padding:9px 12px; border-bottom:1px solid var(--line); text-align:start; vertical-align:top; }
+.basic-report-table thead th { color:var(--soft); font-weight:550; }
+.basic-report-table tbody tr:last-child > * { border-bottom:0; }
+.basic-report-table td { overflow-wrap:anywhere; }
+/* Keep the answer labels for screen readers inside the table’s scroll bounds. */
+.basic-report-grid { position:relative; inline-size:100%; overscroll-behavior-x:contain; }
+.basic-report-grid:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+.basic-report-grid table { width: max-content; min-width:100%; }
+.basic-report-grid tr > th:first-child { position:sticky; inset-inline-start:0; min-width:min(32vw,18rem); max-width:min(44vw,25rem); overflow-wrap:anywhere; background:var(--bg); border-inline-end:1px solid var(--line); }
+.basic-report-grid tr > :not(:first-child) { text-align:center; min-width:85px; max-width:18ch; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.basic-report-grid tfoot > tr:first-child > * { border-top:1px solid var(--line); }
+.basic-report-grid tfoot > tr:last-child > * { border-bottom:0; }
+.basic-report-grid > table .result-lives { justify-content:center; }
+.basic-report-grid .result-eliminated { white-space:normal; }
+.basic-report-section > .basic-report-pager { justify-content:flex-end; margin-top:8px; }
+.basic-question-number { color:var(--muted); font-variant-numeric:tabular-nums; }
+.basic-report-grid .is-correct { color:var(--green); }
+.basic-report-grid .is-incorrect { color:var(--red); }
+.basic-report-grid .is-ungraded { color:var(--muted); }
 .analytics{max-width:1320px;margin:0 auto;padding:12px 0 48px}
 .report-icon{display:inline-block;vertical-align:middle;flex:none}
 .analytics-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:24px;margin-bottom:24px}

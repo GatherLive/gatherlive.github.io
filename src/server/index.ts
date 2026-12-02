@@ -10,7 +10,7 @@ import {clientAsset} from '../../scripts/client-build.mjs';
 import type {RoomIdentity} from '../shared/types.js';
 import {RoomEngine} from '../shared/quiz/engine.js';
 import {RoomMedia,mediaRange} from '../shared/media/room-media.js';
-import {RoomConversation,CONVERSATION_COMMANDS} from '../shared/chat/conversation.js';
+import {AnnouncementTally,conversationPacket,RoomConversation,CONVERSATION_COMMANDS} from '../shared/chat/conversation.js';
 import {FINISHED_RETENTION_MS,ROOM_LIFETIME_MS as LIFETIME} from '../shared/rooms/autoplay.js';
 import {hostingSchedule,type HostingExtension} from '../shared/rooms/scheduling.js';
 import {chatCodeRequest,chatOwnerKey,redeemChatCode,MemoryChatCodes} from '../shared/chat/access.js';
@@ -47,7 +47,7 @@ const usage=await createLocalUsage({env,stateDir});
 const rooms=new Map();
 function roomExpires(room){return room.engine?.phase==='finished'&&Number.isFinite(room.engine.finishedAt)?room.engine.finishedAt+FINISHED_RETENTION_MS:room.meta.expiresAt;}
 const ROOM_FILES=['.json','.journal','.json.tmp','.conversation.json','.conversation.json.tmp'];
-function makeRoom(engine,meta,revision=crypto.randomUUID()){return {engine,meta,revision,closed:false,clients:new Map(),queue:Promise.resolve(),joinTimer:null,progressTimer:null,media:new RoomMedia(),loggedFinish:engine.phase==='finished'};}
+function makeRoom(engine,meta,revision=crypto.randomUUID()){return {engine,meta,revision,closed:false,clients:new Map(),queue:Promise.resolve(),joinTimer:null,progressTimer:null,pollTally:new AnnouncementTally(),media:new RoomMedia(),loggedFinish:engine.phase==='finished'};}
 for(const name of await readdir(stateDir)){
   if(!/^\d{6}\.json$/.test(name))continue;
   try{
@@ -58,7 +58,6 @@ for(const name of await readdir(stateDir)){
     }
     const engine=RoomEngine.restore(saved.state);
     try{const conversation=JSON.parse(await readFile(join(stateDir,`${name.slice(0,6)}.conversation.json`),'utf8'));if(conversation.revision>=engine.conversation.revision)engine.conversation=new RoomConversation(engine.settings,conversation,{unlocked:engine.chatUnlocked});}catch(error){if(error.code!=='ENOENT')throw error;}
-    if(engine.phase==='finished')engine.conversation.finish();
     const revision=saved.revision || 'legacy';
     try{for(const line of (await readFile(join(stateDir,`${name.slice(0,6)}.journal`),'utf8')).split('\n')){if(!line)continue;let entry;try{entry=JSON.parse(line);}catch{continue;}if(entry.revision===revision)engine.restorePlayer(entry.player);}}catch(error){if(error.code!=='ENOENT')throw error;}
     const lastSavedAt=engine.updatedAt;
@@ -97,10 +96,21 @@ function sendState(room,ws,identity){send(ws,{type:'state',state:room.engine.sna
 function sendConversation(room,ws,identity){if(identity.conversationVersion===1)send(ws,{type:'conversation',state:room.engine.conversationSnapshot(identity)});}
 function broadcastConversation(room,event){
   if(!event||room.closed||roomExpires(room)<=Date.now())return;
-  const packet=JSON.stringify(event);
+  if(event.type==='announcement_poll'){
+    room.pollTally.queue(event,update=>{
+      if(room.engine.conversation.visibleAnnouncement(room.engine.announcementPhase)?.id===update.announcement?.id)
+        sendConversationEvent(room,update);
+    });
+  }else sendConversationEvent(room,event);
+}
+function sendConversationEvent(room,event){
+  if(room.closed||roomExpires(room)<=Date.now())return;
+  const host=conversationPacket(event,true);
+  const packets={host,player:event.announcement?.poll&&!event.announcement.poll.showResults?conversationPacket(event,false):host};
   for(const [ws,id]of room.clients){
     if(id.conversationVersion!==1||id.superseded)continue;
-    if(id.chatSubscribed===false&&!['announcement','chat_settings','chat_cleared'].includes(event.type))continue;
+    const packet=packets[id.role];
+    if(!packet||id.chatSubscribed===false&&!['announcement','announcement_poll','chat_settings','chat_cleared'].includes(event.type))continue;
     if(event.type==='chat_typing'&&(!id.chatViewing||event.senderId===(id.role==='host'?'host':id.playerId)))continue;
     send(ws,packet);
   }
@@ -170,7 +180,7 @@ const adapter={
    try{await serial(room,()=>persist(room));recordRoomEvent('room-created',code);return code;}catch(error){await serial(room,()=>purge(code));throw error;}
   }throw new HttpError(503,'No room code available; retry.');
  },
- async list(ownerId){return [...rooms].filter(([,r])=>!r.closed&&r.engine.phase!=='finished'&&r.meta.ownerId===ownerId&&roomExpires(r)>Date.now()).map(([code,r])=>({code,roomId:r.meta.reportId,quizId:r.meta.quizId,title:r.engine.title,phase:r.engine.phase,participants:r.engine.participantCount,expires:r.meta.expiresAt,study:r.engine.isSelfStudy,mode:r.engine.mode,paused:r.engine.autoplay.status==='paused'})).sort((a,b)=>b.expires-a.expires);},
+ async list(ownerId){return [...rooms].filter(([,r])=>!r.closed&&r.engine.phase!=='finished'&&r.meta.ownerId===ownerId&&roomExpires(r)>Date.now()).map(([code,r])=>({code,roomId:r.meta.reportId,quizId:r.engine.quiz.id||r.meta.quizId,title:r.engine.title,phase:r.engine.phase,participants:r.engine.participantCount,expires:r.meta.expiresAt,study:r.engine.isSelfStudy,mode:r.engine.mode,paused:r.engine.autoplay.status==='paused'})).sort((a,b)=>b.expires-a.expires);},
  async close(code,ownerId,roomId,{unfinishedOnly=false}={}){
   const room=rooms.get(code);if(!room||room.closed||roomExpires(room)<=Date.now())throw new HttpError(404,'Quiz not found or expired.');
   await serial(room,async()=>{
@@ -181,13 +191,13 @@ const adapter={
    await purge(code);
   });
  },
- async report(code,ownerId){
+ async report(code,ownerId,basic=false){
    const r=rooms.get(code);
    if(!r||r.closed||roomExpires(r)<=Date.now())throw new HttpError(404,'Room not found.');
    if(r.meta.ownerId!==ownerId)throw new HttpError(403,'This room belongs to another host.');
    if(r.engine.phase!=='finished')throw new HttpError(409,'Finish the quiz first.');
-   return {id:r.engine.gameReportId??r.meta.reportId,quizId:r.meta.quizId,title:r.engine.title,
-     canReplay:!!r.engine.settings.game&&!r.engine.isSelfStudy,results:r.engine.report()};
+   return {id:r.engine.gameReportId??r.meta.reportId,quizId:r.engine.quiz.id||r.meta.quizId,title:r.engine.title,
+     canReplay:!!r.engine.settings.game&&!r.engine.isSelfStudy,results:basic?r.engine.basicReport():r.engine.report()};
  },
  async replayGame(code,ownerId,reportId,mode){
    const room=rooms.get(code);
@@ -204,6 +214,23 @@ const adapter={
      room.media=new RoomMedia();
      broadcast(room);
      return {gameNumber:next.gameNumber};
+   });
+ },
+ async changeSavedQuiz(code,ownerId,change){
+   const room=rooms.get(code);
+   if(!room)throw new HttpError(404,'Room not found.');
+   return serial(room,async()=>{
+     if(room.closed||roomExpires(room)<=Date.now())throw new HttpError(404,'Room not found.');
+     if(room.meta.ownerId!==ownerId)throw new HttpError(403,'This room belongs to another host.');
+     if((room.engine.gameReportId??room.meta.reportId)!==change.reportId)throw new HttpError(409,'This room has moved to another quiz.');
+     if(room.meta.expiresAt<=Date.now())throw new HttpError(409,'This room has expired. Open a new room to keep playing.');
+     if((deletingOwners.get(ownerId)||0)>Date.now())throw new HttpError(409,'Account deletion is in progress.');
+     const next=room.engine.changeSavedQuiz(change,env.SUPABASE_URL);
+     await persist(room,next);
+     room.engine=next;
+     if(change.mode==='restart')room.media=new RoomMedia();
+     broadcast(room);
+     return {gameNumber:next.gameNumber,totalQuestions:next.quiz.questions.length};
    });
  },
  async scheduleHosting(code:string,ownerId:string,change?:HostingExtension){
@@ -416,8 +443,9 @@ server.on('upgrade',async(req,socket,head)=>{
         if(result?.channel==='conversation'){
           await persistTransition();
           const {event,channel,...ack}=result;
-          if(event){await persistConversation(room);broadcastConversation(room,event);}
+          if(event)await persistConversation(room);
           send(ws,ack);
+          if(event)broadcastConversation(room,event);
         }else if(message.type==='media_ready'){
           const playerId=room.engine.playerIdFor(identity);
           if(result.changed&&identity.role==='host'&&!playerId&&room.engine.phase==='countdown')await persist(room);

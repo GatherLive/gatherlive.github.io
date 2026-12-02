@@ -1,23 +1,28 @@
 import type {AppContext} from '../../app/context.js';
 import {icon} from '../../core/icons.js';
 import {pageHeading} from '../../core/navigation.js';
+import {VIEW_FRESH_MS, ViewCache} from '../../core/view-cache.js';
 import {blogArticle,blogCover,blogMeta,blogText,type BlogPost} from './markdown.js';
+
+const postsCache = new ViewCache(12);
 
 export async function showBlog(context: AppContext, slug: string | undefined, page: number, version: number) {
     const back = slug ? {href:'#blog',backLabel:'Blog'} : {href:'#settings/about',backLabel:'About Gather'};
     const heading = (title: string) => pageHeading(title,back);
     const current = () => version===context.routeVersion;
-    context.loading('Loading blog…');
+    const path=context.apiURL(slug?'/api/blog/'+encodeURIComponent(slug):'/api/blog?page='+page);
+    const cancel=postsCache.read(path,VIEW_FRESH_MS)?()=>{}:context.loading('Loading blog…','Blog');
     try {
-        const response = await fetch(context.apiURL(slug?'/api/blog/'+encodeURIComponent(slug):'/api/blog?page='+page),{signal:AbortSignal.timeout(8000)});
+        const data=await postsCache.load(path,async()=>{
+            const response=await fetch(path,{signal:AbortSignal.timeout(8000)});
+            if (!response.ok && response.status!==404) throw new Error('Could not load the blog.');
+            return response.ok?response.json():slug?{missing:true}:{posts:[]};
+        });
         if (!current()) return;
-        if (response.status===404 && slug) {
+        if(data.missing){
             context.shell(`<main class="page blog-page">${heading('Post unavailable')}</main>`);
             return;
         }
-        if (!response.ok && response.status!==404) throw new Error('Could not load the blog.');
-        const data=response.ok?await response.json():{posts:[]};
-        if (!current()) return;
         if (slug) {
             context.shell(`<main class="page blog-reading">${blogArticle(data.post,heading)}</main>`);
             return;
@@ -32,5 +37,5 @@ export async function showBlog(context: AppContext, slug: string | undefined, pa
         </main>`);
     } catch {
         if(current())context.shell(`<main class="page blog-page">${heading('Blog')}<p class="error-note">Could not load the blog.</p></main>`);
-    }
+    } finally {cancel();}
 }

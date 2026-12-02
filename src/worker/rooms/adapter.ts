@@ -53,8 +53,9 @@ export function roomAdapter(env: WorkerEnv){return {
   async close(code,ownerId,roomId,{unfinishedOnly=false}={}){
     unwrapRpc(await env.ROOMS.getByName(code).closeRoom(ownerId,roomId,unfinishedOnly));
   },
-  async report(code,ownerId){return unwrapRpc(await env.ROOMS.getByName(code).getReport(ownerId),'report');},
+  async report(code,ownerId,basic=false){return unwrapRpc(await env.ROOMS.getByName(code).getReport(ownerId,basic),'report');},
   async replayGame(code,ownerId,reportId,mode){return unwrapRpc(await env.ROOMS.getByName(code).replayGame(ownerId,reportId,mode),'game');},
+  async changeSavedQuiz(code,ownerId,change){return unwrapRpc(await env.ROOMS.getByName(code).changeSavedQuiz(ownerId,change),'game');},
   async scheduleHosting(code,ownerId,change){return unwrapRpc(await env.ROOMS.getByName(code).scheduleHosting(ownerId,change),'schedule');},
   async purgeOwner(ownerId){const index=env.ACCOUNTS.getByName(ownerId);const rooms=await index.beginDelete();await Promise.all(rooms.map(r=>env.ROOMS.getByName(r.code).purge(ownerId)));if(env.CHAT_CODE_PEPPER){const key=await chatOwnerKey(env,ownerId),registry=env.ACCOUNTS.getByName(CHAT_ACCESS_REGISTRY);await registry.revokeChatAccess(key);await registry.eraseChatApplication(key);}await index.clear();}
 };}

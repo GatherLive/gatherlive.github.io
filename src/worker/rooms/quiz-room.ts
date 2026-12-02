@@ -1,11 +1,11 @@
-import type {Quiz, RoomMeta} from '../../shared/types.js';
+import type {Quiz, RoomMeta, RoomQuizChange} from '../../shared/types.js';
 import {poolChatAccess,poolUnlockChat} from '../../shared/rooms/pool.js';
 import type {WorkerEnv} from '../env.js';
 import {CHUNK_SIZE} from '../config.js';
 import {DurableObject} from 'cloudflare:workers';
 import {RoomMedia} from '../../shared/media/room-media.js';
 import {RoomEngine} from '../../shared/quiz/engine.js';
-import {RoomConversation} from '../../shared/chat/conversation.js';
+import {AnnouncementTally,RoomConversation,conversationPacket} from '../../shared/chat/conversation.js';
 import {HttpError} from '../../shared/http/api.js';
 import {FINISHED_RETENTION} from '../config.js';
 import {LIFETIME} from '../config.js';
@@ -35,6 +35,7 @@ export class GiveawayRoom extends DurableObject<WorkerEnv> {
   declare media: RoomMedia;
   declare creating: boolean;
   private savedPlayers = new Map<string,string>();
+  private pollTally = new AnnouncementTally();
 
   constructor(ctx: DurableObjectState,env: WorkerEnv) {
     super(ctx,env);
@@ -49,7 +50,6 @@ export class GiveawayRoom extends DurableObject<WorkerEnv> {
         this.engine=RoomEngine.restore(saved);
         const conversation=ctx.storage.sql.exec<{data: string}>('SELECT data FROM conversation_chunks ORDER BY part').toArray();
         if(conversation.length)this.engine.conversation=new RoomConversation(this.engine.settings,JSON.parse(conversation.map(p=>p.data).join('')),{unlocked:this.engine.chatUnlocked});
-        if(this.engine.phase==='finished')this.engine.conversation.finish();
         const playerParts=new Map();
         for(const part of ctx.storage.sql.exec<{id: string; data: string}>('SELECT id,data FROM player_chunks ORDER BY id,part').toArray()){if(!playerParts.has(part.id))playerParts.set(part.id,[]);playerParts.get(part.id).push(part.data);}
         for(const player of ctx.storage.sql.exec<{id: string; data: string}>('SELECT id,data FROM players').toArray()){
@@ -154,13 +154,13 @@ export class GiveawayRoom extends DurableObject<WorkerEnv> {
     if(!this.env.CHAT_CODE_PEPPER)return false;
     try{return (await this.env.ACCOUNTS.getByName(CHAT_ACCESS_REGISTRY).getChatAccess(await chatOwnerKey(this.env,ownerId))).unlocked===true;}catch{return false;}
   }
-  async getReport(ownerId) {
+  async getReport(ownerId, basic=false) {
     try {
       this.ensure();
       if(ownerId!==this.meta.ownerId)throw new HttpError(403,'This quiz belongs to another host.');
       if(this.engine.phase!=='finished')throw new HttpError(409,'Finish the quiz to save results.');
-      return {ok:true,report:{id:this.engine.gameReportId??this.meta.reportId,quizId:this.meta.quizId,title:this.engine.title,
-        canReplay:!!this.engine.settings.game&&!this.engine.isSelfStudy,results:this.engine.report()}};
+      return {ok:true,report:{id:this.engine.gameReportId??this.meta.reportId,quizId:this.engine.quiz.id||this.meta.quizId,title:this.engine.title,
+        canReplay:!!this.engine.settings.game&&!this.engine.isSelfStudy,results:basic?this.engine.basicReport():this.engine.report()}};
     }catch(error){return rpcFailure(error);}
   }
   async replayGame(ownerId,reportId,mode) {
@@ -176,6 +176,21 @@ export class GiveawayRoom extends DurableObject<WorkerEnv> {
       this.broadcast();
       await this.schedule();
       return {ok:true,game:{gameNumber:next.gameNumber}};
+    }catch(error){return rpcFailure(error);}
+  }
+  async changeSavedQuiz(ownerId: string, change: RoomQuizChange) {
+    try {
+      this.ensure();
+      if(ownerId!==this.meta.ownerId)throw new HttpError(403,'This room belongs to another host.');
+      if((this.engine.gameReportId??this.meta.reportId)!==change.reportId)throw new HttpError(409,'This room has moved to another quiz.');
+      if(this.meta.expiresAt<=Date.now())throw new HttpError(409,'This room has expired. Open a new room to keep playing.');
+      const next=this.engine.changeSavedQuiz(change,this.env.SUPABASE_URL);
+      this.checkpoint(next);
+      this.engine=next;
+      if(change.mode==='restart')this.media=new RoomMedia();
+      this.broadcast();
+      await this.schedule();
+      return {ok:true,game:{gameNumber:next.gameNumber,totalQuestions:next.quiz.questions.length}};
     }catch(error){return rpcFailure(error);}
   }
   async scheduleHosting(ownerId: string, change?: HostingExtension) {
@@ -204,7 +219,7 @@ export class GiveawayRoom extends DurableObject<WorkerEnv> {
   available() {return !!this.engine&&!this.purging&&this.expiresAt()>Date.now();}
   getSummary(ownerId) {
     if(!this.engine||this.purging||this.engine.phase==='finished'||this.expiresAt()<=Date.now()||this.meta.ownerId!==ownerId)return null;
-    return {code:this.engine.code,roomId:this.meta.reportId,quizId:this.meta.quizId,title:this.engine.title,phase:this.engine.phase,participants:this.engine.participantCount,expires:this.meta.expiresAt,study:this.engine.isSelfStudy,mode:this.engine.mode,paused:this.engine.autoplay.status==='paused'};
+    return {code:this.engine.code,roomId:this.meta.reportId,quizId:this.engine.quiz.id||this.meta.quizId,title:this.engine.title,phase:this.engine.phase,participants:this.engine.participantCount,expires:this.meta.expiresAt,study:this.engine.isSelfStudy,mode:this.engine.mode,paused:this.engine.autoplay.status==='paused'};
   }
   async closeRoom(ownerId,roomId,unfinishedOnly=false) {
     try{
@@ -259,11 +274,22 @@ export class GiveawayRoom extends DurableObject<WorkerEnv> {
   sendConversation(ws,identity) {if(identity.conversationVersion===1)this.send(ws,{type:'conversation',state:this.engine.conversationSnapshot(identity)});}
   broadcastConversation(event) {
     if(!event||!this.engine||this.purging||this.expiresAt()<=Date.now())return;
-    const packet=JSON.stringify(event);
+    if(event.type==='announcement_poll'){
+      this.pollTally.queue(event,update=>{
+        if(this.engine?.conversation.visibleAnnouncement(this.engine.announcementPhase)?.id===update.announcement?.id)
+          this.sendConversationEvent(update);
+      });
+    }else this.sendConversationEvent(event);
+  }
+  private sendConversationEvent(event) {
+    if(!this.engine||this.purging||this.expiresAt()<=Date.now())return;
+    const host=conversationPacket(event,true);
+    const packets={host,player:event.announcement?.poll&&!event.announcement.poll.showResults?conversationPacket(event,false):host};
     for(const ws of this.ctx.getWebSockets()){
       const identity=ws.deserializeAttachment();
       if(identity?.conversationVersion!==1||identity.superseded||identity.roomId!==this.meta.reportId)continue;
-      if(identity.chatSubscribed===false&&!['announcement','chat_settings','chat_cleared'].includes(event.type))continue;
+      const packet=packets[identity.role];
+      if(!packet||identity.chatSubscribed===false&&!['announcement','announcement_poll','chat_settings','chat_cleared'].includes(event.type))continue;
       if(event.type==='chat_typing'&&(!identity.chatViewing||event.senderId===(identity.role==='host'?'host':identity.playerId)))continue;
       this.send(ws,packet);
     }
@@ -415,8 +441,9 @@ export class GiveawayRoom extends DurableObject<WorkerEnv> {
       if(result?.channel==='conversation'){
         await persistTransition();
         const {event,channel,...ack}=result;
-        if(event){this.saveConversation();this.broadcastConversation(event);}
+        if(event)this.saveConversation();
         this.send(ws,ack);
+        if(event)this.broadcastConversation(event);
       }else if(message.type==='media_ready'){
         const playerId=this.engine.playerIdFor(identity);
         if(result.changed&&identity.role==='host'&&!playerId){identity.mediaReadyToken=message.token;ws.serializeAttachment(identity);}

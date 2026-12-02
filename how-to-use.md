@@ -158,7 +158,7 @@ Choose **Live game** under **Game settings › Game type** to give everyone an a
 
 Choose **Explore avatars** below **Style** to preview styles before selecting one. Search by name or filter by category.
 
-Names and answers appear after submissions close. Choose **All at once**, **One at a time**, or **One at a time · automatic** under **Answer reveal**. Set an interval of 1–30 seconds in quiz or room settings, and use **Pause auto reveal** to resume manual turns. Both players lose a life when their matching answers are revealed.
+Names and answers appear after submissions close. Choose **All at once**, **One at a time**, or **One at a time · automatic** under **Answer reveal**. Set an interval of 1–30 seconds in the quiz editor or **Room Settings › Advanced features › Game settings**, and use **Pause auto reveal** to resume manual turns. Both players lose a life when their matching answers are revealed.
 
 During play the header shows your remaining hearts. Tap the room code to copy it. Scroll past the active players to see spectator cards in the same list. In elimination games, numbered final standings put survivors first, followed by the players eliminated last. Players eliminated together share a rank. **Detailed results** and downloads include the final ranks.
 
@@ -173,7 +173,7 @@ Open **Game settings › Competition** to set starting lives and choose when the
 - **Don’t Repeat Each Other** flags blank and repeated answers. Use the check and cross controls in **Review answers** to approve or reject all submitted answers. When rejecting an individual answer, tap a quick reply or write a note. **Copy for AI** copies the question and numbered answers. Paste the AI’s JSON code block in **Paste JSON**. You can revise decisions before choosing **Apply results**. Review notes also appear in Detailed results.
 - **Don’t Say the Same Thing as Me** uses the secret text or choice saved with the question. The room locks that answer when hosted. Matching or blank answers cost one life.
 - In a standard quiz, **Answer reveal** controls named sharing for each question. Autoplay waits for the host when a reveal or review needs their input.
-- **Teams** supports different capacities, such as one versus twelve. Choose automatic assignment or let players pick. Team points use the average across each team’s starting roster. Team elimination supports individual or shared lives.
+- **Teams** supports different capacities, such as one versus twelve. Choose automatic assignment or let players pick. The host can open **Teams** in the lobby to move or swap participants before starting. Team points use the average across each team’s starting roster. Team elimination supports individual or shared lives.
 
 ---
 
@@ -260,7 +260,7 @@ You can also choose **Host** inside the editor. It saves the quiz first.
 2. Type a short message (up to 240 characters).
 3. Click **Send to everyone**.
 
-Announcements appear for all players in the lobby and between questions or rounds.
+Announcements appear for all players in the lobby and between questions or rounds. Use **Date and time** with `{time}` to show a start time before the room expires. Write `Play one more quiz? {Yes} {No}` to create a poll, then choose whether to share its tally.
 They are hidden during countdowns and questions.
 Use **Remove announcement** to delete it.
 
@@ -270,12 +270,13 @@ In an extended room, use a duration such as **{3d}** for three days or **{12h}**
 
 ### After the Quiz
 
-Host can:
+Open **Basic results** for the saved grid. Under **Advanced features**, you can open **Detailed results**, download **Standings CSV**, or use **Random draw** where available.
 
-- **Save results** – keeps the leaderboard and round summary in **My quizzes › Results**.
-- **Detailed results** – opens the host-only question, participant and round analysis.
-- **CSV** – downloads the results.
-- **Random draw** – draw from the final results list. Choose all eligible players, those with a correct answer, or the top scorers.
+### Basic results
+
+Gather saves Basic results while the host is connected. Open them from **My quizzes › Results** for the question and participant grid, with points and lives when used.
+
+On the last reveal, use **Advanced features › Add questions** to select questions from a saved quiz. Choose which quiz settings to use for those questions. Room rules, scores, teams and lives carry over. After results, **Advanced features › Host another quiz** opens a fresh lobby under the same room code.
 
 ### Detailed results
 
@@ -286,10 +287,7 @@ between **Questions** and **Participants**. Each question card groups the questi
 correct answer, **Answer breakdown** and **Explanation**, with participant responses
 below. Search for a participant to open their report. **Rounds** shows round points.
 
-**Save report** in Detailed results retains the full report in **My quizzes › Results**.
-The completion screen’s **Save results** retains only the summary unless you
-have already saved the details. Unsaved details expire after **15 minutes**, even
-when you save the summary.
+**Save report** in Detailed results retains the full report in **My quizzes › Results**. Unsaved details expire after **15 minutes**, even if Basic results have been saved.
 
 Open **Download results**, choose a quiz report or participant reports, select PDF,
 HTML or CSV, and download. **Customize** contains optional sections and details.

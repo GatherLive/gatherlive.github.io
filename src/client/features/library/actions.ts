@@ -17,7 +17,7 @@ export function createFeaturesLibraryActions(context: AppContext) {
     const db = (...args) => context.db(...args);
     const modal = (...args) => context.modal(...args);
     return { actions: {
-            'reload-dashboard': dashboard,
+            'reload-dashboard': () => dashboard(true),
             'saved-reports-page': button=>context.loadSavedReports(Number(button.dataset.page)),
             'dashboard-tab': async (el) => { S.dashboardTab = el.dataset.tab; await dashboard(); },
             'refresh-rooms': () => loadOpenRooms(),

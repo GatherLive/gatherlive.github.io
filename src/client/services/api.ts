@@ -1,4 +1,5 @@
 import type {AppContext} from '../app/context.js';
+import {accountViews, clearQuizSnapshot} from '../core/view-cache.js';
 export function createServicesApi(context: AppContext) {
     const S = context.state;
     const getToken = (...args) => context.getToken(...args);
@@ -30,10 +31,31 @@ export function createServicesApi(context: AppContext) {
         }
         if(options.method&&options.method!=='GET'&&path.startsWith('giveaway_reports'))S.accountUsage=null;
         const token = await getToken();
-        return request(`${S.config.supabaseUrl}/rest/v1/${path}`, { ...options, headers: { apikey: S.config.supabaseKey, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Prefer: 'return=representation', ...options.headers }, ...(options.body && typeof options.body !== 'string' ? { body: JSON.stringify(options.body) } : {}) });
+        const result = await request(`${S.config.supabaseUrl}/rest/v1/${path}`, { ...options, headers: { apikey: S.config.supabaseKey, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Prefer: 'return=representation', ...options.headers }, ...(options.body && typeof options.body !== 'string' ? { body: JSON.stringify(options.body) } : {}) });
+        if (options.method && options.method !== 'GET' && path.startsWith('giveaway_reports')) {
+            accountViews.invalidate('report:');
+            accountViews.invalidate('reports:');
+            accountViews.invalidate('usage:');
+        }
+        return result;
     }
     async function backend(path, body, method = 'POST', auth = true, options: RequestInit & {body?: any} = {}) {
-        return request(apiURL(path), { ...options, method, headers: { 'Content-Type': 'application/json', ...(auth ? { Authorization: `Bearer ${await getToken()}` } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+        const result = await request(apiURL(path), { ...options, method, headers: { 'Content-Type': 'application/json', ...(auth ? { Authorization: `Bearer ${await getToken()}` } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+        if (method !== 'GET') {
+            const bulk = path === '/api/account/usage/delete' ? body?.resource : '';
+            if (path.startsWith('/api/account/quizzes') || bulk === 'quizzes' || bulk === 'images') {
+                accountViews.invalidate('quizzes:');
+                accountViews.invalidate('quiz:');
+                clearQuizSnapshot();
+            }
+            if (/^\/api\/rooms\/\d{6}\/report$/.test(path) || /\/(?:replay|quiz)$/.test(path) || bulk === 'results' || bulk === 'images') {
+                accountViews.invalidate('report:');
+                accountViews.invalidate('reports:');
+            }
+            if (path === '/api/rooms' || /^\/api\/rooms\/\d{6}(?:\/(?:schedule|replay|quiz))?$/.test(path)) accountViews.invalidate('rooms:');
+            if (path.startsWith('/api/account/') || /\/report$/.test(path)) accountViews.invalidate('usage:');
+        }
+        return result;
     }
     return { apiURL, request, db, backend };
 }

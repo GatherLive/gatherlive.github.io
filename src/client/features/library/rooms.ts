@@ -1,5 +1,7 @@
 import type {AppContext} from '../../app/context.js';
 import { $, esc } from '../../core/dom.js';
+import {accountViews, accountViewScope} from '../../core/view-cache.js';
+import type {DataRecord} from '../../../shared/types.js';
 import { icon } from '../../core/icons.js';
 export function createFeaturesLibraryRooms(context: AppContext) {
     const S = context.state;
@@ -8,19 +10,20 @@ export function createFeaturesLibraryRooms(context: AppContext) {
     const disconnectRoom = (...args) => context.disconnectRoom(...args);
     const closeModal = (...args) => context.closeModal(...args);
     const toast = (...args) => context.toast(...args);
-    async function loadOpenRooms(update = true) {
-        const owner=context.activeUser()?.id;
+    async function loadOpenRooms(update = true, force = update) {
+        const scope=accountViewScope(S),key='rooms:'+scope;
+        if(!context.activeUser()?.id)return false;
         try {
-            const data = await backend('/api/rooms', null, 'GET');
-            if(owner!==context.activeUser()?.id)return false;
+            const data = await accountViews.load<DataRecord>(key,()=>backend('/api/rooms',null,'GET',true,{signal:AbortSignal.timeout(12000)}),force?0:undefined);
+            if(scope!==accountViewScope(S))return false;
             if(data?.hosted){S.hostedQuizzes||={};for(const [id,row]of Object.entries(data.hosted as Record<string,{lastHostedAt: number}>))if((row.lastHostedAt||0)>(S.hostedQuizzes[id]?.lastHostedAt||0))S.hostedQuizzes[id]=row;}
             S.openRooms = (Array.isArray(data?.rooms) ? data.rooms : []).filter(isOpenRoom);
             S.roomsError = '';
         }
         catch (error) {
-            if(owner!==context.activeUser()?.id)return false;
-            S.openRooms = [];
-            S.roomsError = error.message;
+            if(scope!==accountViewScope(S)||error.name==='AbortError')return false;
+            if(!accountViews.read(key)){S.openRooms=[];S.roomsError=error.message;}
+            else if(update)toast(error.message,true);
         }
         if (update && $('#open-rooms'))
             $('#open-rooms').innerHTML = openRoomCards();
@@ -28,7 +31,7 @@ export function createFeaturesLibraryRooms(context: AppContext) {
             $('#open-room-count').textContent = String(S.openRooms.length);
         return !S.roomsError;
     }
-    function isOpenRoom(room) { return room && room.phase !== 'finished' && room.phase !== 'closed'; }
+    function isOpenRoom(room) { return room && room.phase !== 'finished' && room.phase !== 'closed' && (!Number.isFinite(room.expires) || room.expires > Date.now()); }
     function openRoomCards() {
         if (S.roomsError)
             return `<div class="room-list-notice"><span>Rooms unavailable</span><button class="quiet-button" data-action="refresh-rooms">Try again</button></div>`;

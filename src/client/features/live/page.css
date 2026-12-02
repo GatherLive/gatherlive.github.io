@@ -70,6 +70,15 @@
 .room-avatar-button:focus-visible .gather-avatar { outline: 1px solid var(--accent); }
 .game-lobby-note { margin-block: 18px 0; }
 .player-lobby .game-stage { text-align: start; }
+.lobby-roster { width:100%; min-width:0; align-self:start; }
+.lobby-roster-actions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:4px 8px; }
+.lobby-roster-actions .quiet-button { padding-inline:8px; font-size:12px; }
+.player-lobby .lobby-roster { text-align:start; width:min(100%, 640px); margin:20px auto 0; }
+.lobby-roster .participant-list { margin-top:10px; }
+.lobby-roster .participant-chip { max-width:100%; background:var(--raised); border-color:var(--line); }
+.lobby-roster .participant-chip > span:not(.gather-avatar) { overflow-wrap:anywhere; }
+.lobby-roster .participant-chip > button,.lobby-roster .participant-chip > .gather-avatar { flex:none; }
+.lobby-game-actions { justify-content:center; }
 .game-answer-review { margin: 10px 0; }
 .game-answer-review > summary {
   color: var(--text);

@@ -6,7 +6,7 @@ import type {ReorderLists} from '../core/reorder.js';
 
 type LibraryQuiz = Omit<Quiz,'questions'> & {questions?: Quiz['questions']; questionCount?: number; firstQuestion?: string};
 export interface AppState {
- config: PublicConfig; session: AccountSession | null; quizzes: LibraryQuiz[]; reports: DataRecord[];
+ config: PublicConfig; session: AccountSession | null; accountEpoch?: number; quizzes: LibraryQuiz[]; reports: DataRecord[];
  openRooms: DataRecord[]; roomsError: string; dashboardTab: string; filter: string; search: string;
  draft: Quiz | null; questionIndex: number; dirty: boolean; saving: boolean; reuseQuestionSettings?: boolean;
  room: DataRecord | null; roomState: DataRecord | null; ws: WebSocket | null; wsGeneration: number;
@@ -24,7 +24,8 @@ export interface AppState {
  chatApplication?: DataRecord | null; chatApplicationOwner?: string; chatAccessCache?: DataRecord;
  previousFocus?: HTMLElement; previousFocusAction?: string; hostedQuizzes?: Record<string,{lastHostedAt: number}>;
  quizFiltersOpen?: boolean; quizSearchOpen?: boolean; quizHostFilter?: string; quizSort?: string;
- reportPage?: number; reportTotal?: number; roomsToClose?: Array<{code: string; roomId: string}>;
+ reportPage?: number; reportTotal?: number;
+ basicSave?: {id: string; status: 'saving' | 'saved' | 'failed'}; roomsToClose?: Array<{code: string; roomId: string}>;
  joinChallenge?: DataRecord | null; joinVerificationPrompt?: {code: string; name: string; message: string};
  joinTeamPrompt?: {code: string; name: string; message: string; verificationCode?: string; team?: string};
  participants?: DataRecord[];

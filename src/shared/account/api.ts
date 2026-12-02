@@ -15,8 +15,8 @@ export async function accountApi(request,env,rooms,user,token){
  const url=new URL(request.url),path=url.pathname,method=request.method;
  if(path==='/api/account/results'&&method==='GET'){
   const page=Number(url.searchParams.get('page')||0),pageSize=25;if(!Number.isSafeInteger(page)||page<0||page>50000)throw new HttpError(400,'Choose a valid results page.');
-  const [rows,total]=await Promise.all([supabase(env,'/rest/v1/giveaway_reports?owner_id=eq.'+user.id+'&select=id,quiz_id,quiz_title,room_code,created_at,participantCount:results->participantCount,leaderboard:results->leaderboard,detailVersion:results->detailVersion,firstQuestion:results->questions->0->id&order=created_at.desc,id.desc&limit='+pageSize+'&offset='+page*pageSize,token),resourceCount(env,token,user.id,'allResults')]);
-  return json({reports:rows.map(({leaderboard,firstQuestion,detailVersion,...row})=>({...row,participantCount:row.participantCount??(Array.isArray(leaderboard)?leaderboard.length:null),isDetailed:detailVersion===1||firstQuestion!=null})),total,page,pageSize});
+  const [rows,total]=await Promise.all([supabase(env,'/rest/v1/giveaway_reports?owner_id=eq.'+user.id+'&select=id,quiz_id,quiz_title,room_code,created_at,participantCount:results->participantCount,leaderboard:results->leaderboard,basicVersion:results->basic->version,detailVersion:results->detailVersion,firstQuestion:results->questions->0->id&order=created_at.desc,id.desc&limit='+pageSize+'&offset='+page*pageSize,token),resourceCount(env,token,user.id,'allResults')]);
+  return json({reports:rows.map(({leaderboard,firstQuestion,detailVersion,basicVersion,...row})=>({...row,isBasic:basicVersion===1,participantCount:row.participantCount??(Array.isArray(leaderboard)?leaderboard.length:null),isDetailed:detailVersion===1||firstQuestion!=null})),total,page,pageSize});
  }
  if(path==='/api/account/usage'&&method==='GET')return json(await accountUsage(env,rooms,user,token));
  if(path==='/api/account/usage/delete'&&method==='POST')return mutate(rooms,user.id,()=>deleteUsageBatch(request,env,rooms,user,token));

@@ -14,6 +14,7 @@ export function createFeaturesChatEvents(context: AppContext) {
             return true;
         }
         if (el.id === 'announcement-text') {
+            S.chat?.updateAnnouncementFields(el);
             const error = $('#form-error'); if (error) error.textContent = ''; return true;
         }
         if (['chat-unlock-code', 'account-chat-code'].includes(el.id)) {

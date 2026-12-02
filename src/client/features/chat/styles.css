@@ -7,6 +7,27 @@
   white-space: nowrap;
 }
 .announcement-countdown.is-finished { color: var(--soft); }
+.announcement-date { font-weight: 600; }
+.announcement-body { min-width: 0; }
+.announcement-votes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.announcement-votes .btn { overflow-wrap: anywhere; max-width: 100%; white-space: normal; min-height: 36px; }
+.announcement-votes [aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+.announcement-results { margin-top: 10px; color: var(--soft); font-size: 13px; }
+.announcement-results summary, .announcement-date-picker summary { cursor: pointer; }
+.announcement-results summary span { margin-inline-start: 8px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.announcement-results ul { list-style: none; margin: 8px 0 0; padding: 0; max-width: 280px; }
+.announcement-results li { display: flex; justify-content: space-between; gap: 16px; padding: 5px 0; border-top: 1px solid var(--line); }
+.announcement-results li span { overflow-wrap: anywhere; }
+.announcement-date-picker { margin-block: 6px 12px; }
+.announcement-time-fields { display:grid; grid-template-columns:minmax(0,1.45fr) minmax(0,1fr) minmax(0,.8fr); gap:8px; margin-top:10px; }
+.announcement-time-fields .field { min-width:0; margin-bottom:8px; }
+.announcement-time-fields .field[hidden] { display:none; }
+.announcement-time-fields select { width:100%; min-width:0; }
+@media(max-width:420px) {
+  .announcement-time-fields { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+  .announcement-time-fields .field:first-child { grid-column:1/-1; }
+}
+#announcement-form [data-poll-setting][hidden] { display: none; }
 /* An inline unread count stays aligned with the chat label. */
 .chat-mention-badge {
   display: inline-flex;

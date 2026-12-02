@@ -7,6 +7,8 @@ import {avatarMarkup, hydrateAvatars} from '../avatars/render.js';
 import {lifeStandings, resultHasPoints, resultMetrics, startingLives} from '../results/lives.js';
 import {gameStageMarkup, preserveGameStageScroll} from './game-stage.js';
 import {preserveAnswerReviewScroll} from './answer-review.js';
+import {addQuestionsControl} from './saved-quiz.js';
+import {delayedProgress} from '../../core/pending-view.js';
 
 export function createFeaturesLivePage(context: AppContext) {
     const S = context.state;
@@ -45,7 +47,7 @@ export function createFeaturesLivePage(context: AppContext) {
             : '';
         const content = S.fatalRoomError
             ? `<main class="waiting-state"><h1>${S.roomUnavailable ? 'Room not available' : 'Unable to join'}</h1><p>${esc(S.fatalRoomError)}</p><a class="btn primary" href="#join" style="margin-top:25px">Try another code</a></main>`
-            : !st ? '<div class="loading-section" role="status"><span class="spinner" aria-hidden="true"></span>Connecting…</div>'
+            : !st ? '<div class="loading-section" role="status" id="room-connecting-progress"></div>'
             : st.phase === 'lobby' ? lobbyView(st, isHost)
             : st.phase === 'countdown' ? countdownView(st, isHost)
             : st.phase === 'round_results' ? roundResultsView(st, isHost)
@@ -62,9 +64,12 @@ export function createFeaturesLivePage(context: AppContext) {
                 ${isHost && st?.phase === 'lobby' && st.competition?.ready === false ? '<p class="answer-note">At least one participant per team to start.</p>' : ''}
                 ${content}${roomFooter(st, isHost)}
             </div>`;
+        const oldAdvanced = context.app.querySelector<HTMLDetailsElement>('[data-room-advanced][open]');
+        const oldPoll = context.app.querySelector<HTMLDetailsElement>('.announcement-results[open]')?.closest<HTMLElement>('[data-announcement-id]')?.dataset.announcementId;
         const restoreStage = preserveGameStageScroll(context.app);
         const restoreReview = preserveAnswerReviewScroll(context.app);
         context.app.innerHTML = lobby ? layout : `<div class="live-room-layout">${layout}</div>`;
+        if(!st&&!S.fatalRoomError)delayedProgress(context.app.querySelector('#room-connecting-progress'),'Connecting…');
         restoreStage();
         restoreReview();
         hydrateAvatars(context.app);
@@ -72,6 +77,13 @@ export function createFeaturesLivePage(context: AppContext) {
         context.updateRoomSettings();
         updateTimer();
         updateConnection();
+        const advanced = context.app.querySelector<HTMLDetailsElement>('[data-room-advanced]');
+        if (oldAdvanced && advanced && oldAdvanced.dataset.roomAdvanced === advanced.dataset.roomAdvanced) advanced.open = true;
+        const poll = context.app.querySelector<HTMLElement>('[data-announcement-id]');
+        if (oldPoll && poll?.dataset.announcementId === oldPoll) {
+            const tally = poll.querySelector<HTMLDetailsElement>('.announcement-results');
+            if (tally) tally.open = true;
+        }
         hydrateRoomImages();
         if (focused) {
             const el = document.getElementById(focused) as HTMLInputElement;
@@ -102,9 +114,18 @@ export function createFeaturesLivePage(context: AppContext) {
             ${canSkip ? `<button class="quiet-button" data-action="room-reveal" data-needs-connection>${st.me?.answered ? 'Reveal answer' : 'Skip question'}</button>` : ''}
         </footer>`;
     }
+    function lobbyRoster(st, isHost, actions: string) {
+        const count = st.participantCount ?? st.players?.length ?? 0;
+        return `<section class="card participant-card lobby-roster"><div class="row between"><h2>Players <span class="muted">${count}</span></h2><div class="lobby-roster-actions">${actions}</div></div>
+            ${st.players?.length ? `<div class="participant-list">${st.players.map(p => `<span class="participant-chip">
+            ${avatarMarkup(p.avatar, p.name, 'chat')}<span dir="auto">${esc(p.name)}${p.id === st.me?.id ? ' (you)' : ''}</span>${isHost && p.id !== st.me?.id ? `<button class="icon-btn" data-action="kick-player" data-id="${esc(p.id)}" data-name="${esc(p.name)}" aria-label="Remove ${esc(p.name)}">${icon('close', 14)}</button>` : ''}</span>`).join('')}</div>` : '<p class="answer-note">Waiting for players</p>'}</section>`;
+    }
     function lobbyView(st, isHost) {
         const count = st.participantCount ?? st.players?.length ?? 0;
+        const lock = isHost ? `<button class="quiet-button" data-action="room-lock">${icon('lock', 13)} ${st.locked ? 'Locked' : 'Open'}</button>` : '';
+        const teams = isHost && st.competition?.teams ? `<button class="quiet-button" data-action="room-teams" data-needs-connection>${icon('users', 15)} Teams</button>` : '';
         const stage = gameStageMarkup(st);
+        const roster = stage || lobbyRoster(st, isHost, teams + lock);
         if (st.study) {
             const scheduled = st.autoplay?.status === 'running';
             const count = st.totalQuestions + (st.totalQuestions === 1 ? ' question' : ' questions');
@@ -114,9 +135,8 @@ export function createFeaturesLivePage(context: AppContext) {
             </div>${stage}</main>`;
         }
         if (!isHost)
-            return `<main class="waiting-state player-lobby"><div class="lobby-heading"><p class="lobby-quiz-title">${esc(st.title)}</p><h1>You’re in<span>.</span></h1><p class="lobby-waiting"><span aria-hidden="true"></span>${st.autoplay?.startsAt ? 'Waiting to start' : 'Waiting for host'}</p></div><div class="waiting-cards"><div class="waiting-card player-badge"><span>Playing as</span><strong>${esc(S.room.name)}</strong></div><div class="waiting-card waiting-count"><span>In the room</span><strong>${count} <small>player${count === 1 ? '' : 's'}</small></strong></div></div>${stage ? '<p class="small muted game-lobby-note">Your answers are shown with your name during the reveal.</p>' : ''}${stage}</main>`;
-        const lock = `<button class="quiet-button" data-action="room-lock">${icon('lock', 13)} ${st.locked ? 'Locked' : 'Open'}</button>`;
-        return `<main class="lobby-layout"><section class="lobby-main"><h1>${esc(st.title)}</h1><div class="big-code">${esc(st.code)}</div><button class="quiet-button copy-code" data-action="copy-link">${icon('copy', 13)} Copy link</button>${context.joinVerificationMarkup()}<div><button class="btn primary large" data-action="room-start" data-needs-connection ${!st.players?.length ? 'disabled' : ''}>${icon('play', 18)} ${st.autoplay?.startsAt ? 'Start now' : 'Start quiz'}</button></div><p class="small muted lobby-meta">${st.totalQuestions} questions${st.round?.total > 1 ? ' · ' + st.round.total + ' rounds' : ''}</p>${stage ? lock : ''}</section>${stage || `<section class="card participant-card"><div class="row between"><h2>Players <span class="muted">${count}</span></h2>${lock}</div>${st.players?.length ? `<div class="participant-list">${st.players.map(p => `<span class="participant-chip ${p.connected === false ? 'disconnected' : ''}">${p.avatar ? avatarMarkup(p.avatar, p.name, 'chat') : ''}${esc(p.name)}${p.id===st.me?.id?' (you)':`<button class="icon-btn" data-action="kick-player" data-id="${p.id}" data-name="${esc(p.name)}" aria-label="Remove ${esc(p.name)}">×</button>`}</span>`).join('')}</div>` : '<p class="answer-note">Waiting for players</p>'}</section>`}</main>`;
+            return `<main class="waiting-state player-lobby"><div class="lobby-heading"><p class="lobby-quiz-title">${esc(st.title)}</p><h1>You’re in<span>.</span></h1><p class="lobby-waiting"><span aria-hidden="true"></span>${st.autoplay?.startsAt ? 'Waiting to start' : 'Waiting for host'}</p></div><div class="waiting-cards"><div class="waiting-card player-badge"><span>Playing as</span><strong>${esc(S.room.name)}</strong></div><div class="waiting-card waiting-count"><span>In the room</span><strong>${count} <small>player${count === 1 ? '' : 's'}</small></strong></div></div>${stage ? '<p class="small muted game-lobby-note">Your answers are shown with your name during the reveal.</p>' : ''}${roster}</main>`;
+        return `<main class="lobby-layout"><section class="lobby-main"><h1>${esc(st.title)}</h1><div class="big-code">${esc(st.code)}</div><button class="quiet-button copy-code" data-action="copy-link">${icon('copy', 13)} Copy link</button>${context.joinVerificationMarkup()}<div><button class="btn primary large" data-action="room-start" data-needs-connection ${!st.players?.length ? 'disabled' : ''}>${icon('play', 18)} ${st.autoplay?.startsAt ? 'Start now' : 'Start quiz'}</button></div><p class="small muted lobby-meta">${st.totalQuestions} questions${st.round?.total > 1 ? ' · ' + st.round.total + ' rounds' : ''}</p>${stage ? `<div class="lobby-roster-actions lobby-game-actions">${lock}${teams}</div>` : ''}</section>${roster}</main>`;
     }
     function roundLabel(st) {
         return st.settings?.roundsEnabled && st.round ? `<span class="round-tag"><span class="round-tag-title">${esc(st.round.title)}</span><span class="round-tag-count">${st.round.index + 1} / ${st.round.total}</span></span>` : '';
@@ -140,7 +160,7 @@ export function createFeaturesLivePage(context: AppContext) {
                 <h1>Round complete</h1><p>${lives ? resultMetrics(r.leaderboard?.[0], lives, resultHasPoints(r)) : Number(r.leaderboard?.[0]?.score || 0).toLocaleString() + ' pts'}</p>
             </div>${st.autoplay?.status === 'paused' || automatic ? '' : `<div class="round-controls">${nextAction}</div>`}</main>`;
         }
-        return `<main class="round-results"><div class="results-head"><p class="round-overline">${esc(r.title)}</p><h1>${r.tied ? 'Tied for first' : winningNames.length ? 'Round winner' : 'Round complete'}</h1>${winningNames.length ? `<div class="round-winners">${winningNames.map(name => `<div class="round-winner-name">${esc(name)}</div>`).join('')}</div>` : lives ? '<p>No winner</p>' : '<p>No scoring answers</p>'}${r.reward ? `<div class="round-reward">${icon('trophy', 17)} ${esc(r.reward)}</div>` : ''}</div>${isHost || st.settings?.showLeaderboard ? lives ? lifeStandings(r.leaderboard || [], lives, {ownId: st.me?.id, points: resultHasPoints(r)}) : leaderboard(r.leaderboard || []) : ''}${isHost && !automatic ? `<div class="round-controls">${r.tied && !r.tieResolvedAt ? '<button class="btn" data-action="draw-round">' + icon('shuffle', 15) + ' Break tie</button>' : ''}<button class="btn primary" data-action="${hasNext ? 'room-next-round' : 'room-finish-final'}" data-needs-connection>${hasNext ? 'Next round' : 'Finish quiz'} ${icon('arrow', 16)}</button></div>` : automatic ? '' : '<p class="answer-note">Waiting for host</p>'}</main>`;
+        return `<main class="round-results"><div class="results-head"><p class="round-overline">${esc(r.title)}</p><h1>${r.tied ? 'Tied for first' : winningNames.length ? 'Round winner' : 'Round complete'}</h1>${winningNames.length ? `<div class="round-winners">${winningNames.map(name => `<div class="round-winner-name">${esc(name)}</div>`).join('')}</div>` : lives ? '<p>No winner</p>' : '<p>No scoring answers</p>'}${r.reward ? `<div class="round-reward">${icon('trophy', 17)} ${esc(r.reward)}</div>` : ''}</div>${isHost || st.settings?.showLeaderboard ? lives ? lifeStandings(r.leaderboard || [], lives, {ownId: st.me?.id, points: resultHasPoints(r)}) : leaderboard(r.leaderboard || []) : ''}${isHost && !automatic ? `<div class="round-controls">${r.tied && !r.tieResolvedAt ? '<button class="btn" data-action="draw-round">' + icon('shuffle', 15) + ' Break tie</button>' : ''}<button class="btn primary" data-action="${hasNext ? 'room-next-round' : 'room-finish-final'}" data-needs-connection>${hasNext ? 'Next round' : 'Finish quiz'} ${icon('arrow', 16)}</button></div>${addQuestionsControl(!!st.quizChange?.capacity)}` : automatic ? '' : '<p class="answer-note">Waiting for host</p>'}</main>`;
     }
     function questionControls(st, isHost, roundEnd) {
         const automatic=st.autoplay?.status==='running', reveal=st.phase==='reveal';
@@ -149,7 +169,7 @@ export function createFeaturesLivePage(context: AppContext) {
         if(!isHost||automatic||st.autoplay?.clockPaused||competitionReviewPending(st))return '';
         if(st.study)return st.autoplay?.status==='paused'||(!reveal&&st.question.type!=='slide')?'':`<div class="solo-next">${next}</div>`;
         const step=reveal?next:`<button class="btn primary" data-action="room-reveal" data-needs-connection>${st.question.type==='slide'?'Continue':'Reveal answer'} ${icon('arrow',16)}</button>`;
-        return `<div class="host-controls">${step}</div>`;
+        return `<div class="host-controls">${step}</div>${addQuestionsControl(reveal && !!st.quizChange?.capacity)}`;
     }
     function questionView(st, controlsRoom) {
         const q = st.question;

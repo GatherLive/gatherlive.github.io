@@ -6,6 +6,8 @@ import {toggleGameStageLives} from './game-stage.js';
 import {answerLabel} from './competition.js';
 import {createAnswerReviewActions} from './answer-review.js';
 import {resultHasPoints, startingLives} from '../results/lives.js';
+import {saveBasicResults} from '../results/autosave.js';
+import {createSavedQuizActions} from './saved-quiz.js';
 
 export function createFeaturesLiveActions(context: AppContext) {
     const S = context.state;
@@ -117,6 +119,8 @@ export function createFeaturesLiveActions(context: AppContext) {
             'room-media-skip': () => modal('Start without waiting?', '<p>Some players are still downloading images. Starting now may reduce their answer time.</p>', '<button class="btn primary" data-action="room-media-continue">Start anyway</button>'),
             'room-media-continue': () => { closeModal(); send({ type: 'media_skip' }); },
             'room-start': () => send({ type: 'start' }),
+            ...createSavedQuizActions(context),
+            'retry-basic-results': () => saveBasicResults(context),
             'game-replay-open': openGameReplay,
             'game-replay': replayGame,
             'room-reveal': () => send({ type: 'reveal' }),

@@ -1,5 +1,8 @@
 import type {AppContext} from '../../app/context.js';
 import {$,esc} from '../../core/dom.js';
+import {accountViews, accountViewScope} from '../../core/view-cache.js';
+import {delayedProgress} from '../../core/pending-view.js';
+import type {DataRecord} from '../../../shared/types.js';
 import {icon} from '../../core/icons.js';
 import {accountSettings} from './account.js';
 import {aboutSettings} from './about.js';
@@ -34,16 +37,27 @@ export function createFeaturesSettings(context: AppContext){
   $('.settings-heading h1')?.focus({preventScroll:true});
   if(area==='about'){olderCount=5;$('#older-releases')?.addEventListener('toggle',event=>{if((event.currentTarget as HTMLDetailsElement).open&&!$('#release-archive').childElementCount)$('#release-archive').innerHTML=releaseArchive(olderCount);});}
   if(area==='account')void context.loadAccountChat();
-  if(area==='usage'){bindImages();void refreshUsage(version);}
+  if(area==='usage'){bindImages();void refreshUsage(version,false);}
  }
  function bindImages(){const details=$<HTMLDetailsElement>('#uploaded-images');if(details)details.addEventListener('toggle',()=>{if(details.open)void loadImages();});}
- async function refreshUsage(version=generation){
-  const owner=context.activeUser()?.id;if(!owner)return;
+ async function refreshUsage(version=generation,force=true){
+  const owner=context.activeUser()?.id,scope=accountViewScope(S);if(!owner)return;
+  const cancel=delayedProgress($<HTMLElement>('#usage-loading'),'Loading usage…');
   try{
-   const data=await context.backend('/api/account/usage',null,'GET');
-   if(version!==generation||!current(owner))return;
-   S.accountUsage=data;$('#usage-content').innerHTML=usageSettings(data);bindImages();clearTimeout(usageTimer);if(data.request?.status==='pending'){const poll=()=>{if(version!==generation||!current(owner))return;if(!document.hidden&&!document.activeElement?.matches('input,textarea,select')&&!$('#modal-root')?.childElementCount)void refreshUsage(version);else usageTimer=setTimeout(poll,20000);};usageTimer=setTimeout(poll,20000);}
-  }catch(error){if(version===generation&&current(owner)&&$('#usage-content'))$('#usage-content').innerHTML=usageSettings(null,error.message);return false;}
+   const data=await accountViews.load<DataRecord>('usage:'+scope,
+    ()=>context.backend('/api/account/usage',null,'GET',true,{signal:AbortSignal.timeout(12000)}),force?0:undefined);
+   if(version!==generation||!current(owner)||scope!==accountViewScope(S))return;
+   const target=$('#usage-content');
+   if(S.accountUsage!==data||$('#usage-loading')){S.accountUsage=data;target.innerHTML=usageSettings(data);bindImages();}
+   clearTimeout(usageTimer);if(data.request?.status==='pending'){const poll=()=>{if(version!==generation||!current(owner))return;if(!document.hidden&&!document.activeElement?.matches('input,textarea,select')&&!$('#modal-root')?.childElementCount)void refreshUsage(version);else usageTimer=setTimeout(poll,20000);};usageTimer=setTimeout(poll,20000);}
+  }catch(error){
+   if(version===generation&&current(owner)&&scope===accountViewScope(S)&&error.name!=='AbortError'){
+    const target=$('#usage-content');
+    if(target&&!S.accountUsage)target.innerHTML=usageSettings(null,error.message);
+    else if(force)context.toast(error.message,true);
+   }
+   return false;
+  }finally{cancel();}
  }
  async function loadImages(){
   const version=generation,owner=context.activeUser()?.id,target=$('#usage-images');if(!target||!owner)return;

@@ -1,5 +1,7 @@
 import type {Quiz, ChatMetadata, ChatMessage, Announcement, DataRecord} from '../../../shared/types.js';
 import {announcementText,tickAnnouncement} from './countdown.js';
+import {announcementPoll} from '../../core/announcement-poll.js';
+import {announcementDatePicker, bindAnnouncementDate} from './announcement-picker.js';
 import {mentionedViewer,mentionText} from './mentions.js';
 import {MentionComposer} from './mention-composer.js';
 import {ChatTyping} from './typing.js';
@@ -14,6 +16,10 @@ export class RoomChat {
   declare messages: ChatMessage[];
   renderedMessages = '';
   declare announcement: Announcement | null;
+  pollChoice: {id: string; option: number} | null = null;
+  announcementRevision = -1;
+  datePicker: ReturnType<typeof bindAnnouncementDate> = null;
+  voting: string | null = null;
   declare revision: number;
   declare meta: ChatMetadata | null;
   declare open: boolean;
@@ -104,13 +110,14 @@ export class RoomChat {
   setState(room) {
     const actor=this.actorId();
     if(!room||this.identity&&actor!==this.identity){
-      this.messages=[];this.draft='';this.replyTo=null;this.emojiFor=null;this.menuFor=null;this.unread=0;this.mentioned.clear();this.mentions.reset();this.mentions.invalidate();this.hadConversation=false;this.reconnectPending=false;
+      this.messages=[];this.draft='';this.pollChoice=null;this.replyTo=null;this.emojiFor=null;this.menuFor=null;this.unread=0;this.mentioned.clear();this.mentions.reset();this.mentions.invalidate();this.hadConversation=false;this.reconnectPending=false;
     }
     this.identity=actor;
     const changed=this.roomCount!==room?.participantCount||this.meta?.chatMentions!==room?.chat?.chatMentions;
     this.roomCount=room?.participantCount;
     this.meta=room?.chat??null;this.announcement=room?.announcement??null;
-    if(['countdown','question','finished'].includes(room?.phase)&&document.querySelector<HTMLFormElement>('#announcement-form'))this.closeModal();
+    this.announcementRevision=room?.chat?.revision??-1;
+    if((['countdown','question'].includes(room?.phase)||competitionReviewPending(room))&&document.querySelector<HTMLFormElement>('#announcement-form'))this.closeModal();
     if(room?.phase==='finished'){
       if(document.querySelector<HTMLFormElement>('#chat-settings-form,#chat-unlock-form,#autoplay-form'))this.closeModal();
     }
@@ -128,7 +135,9 @@ export class RoomChat {
     return new Promise((resolve,reject)=>{
       const timer=setTimeout(()=>{this.pending.delete(requestId);reject(new Error('No confirmation received. Please try again.'));},10000);
       this.pending.set(requestId,{resolve,reject,timer,type});
-      if(!this.send({type,...body,requestId})){clearTimeout(timer);this.pending.delete(requestId);reject(new Error('Waiting for your connection to return.'));}
+      try {
+        if(!this.send({type,...body,requestId},{quiet:true}))throw new Error('Waiting for your connection to return.');
+      }catch(error){clearTimeout(timer);this.pending.delete(requestId);reject(error);}
     });
   }
   receive(data) {
@@ -139,12 +148,20 @@ export class RoomChat {
       else if(data.type==='error')this.notify(data.message,true);
       return true;
     }
+    // Poll totals may be batched and arrive after unrelated chat activity.
+    if(data.type==='announcement_poll'){
+      if(this.announcement?.id===data.announcement?.id&&data.revision>this.announcementRevision){
+        this.announcement=data.announcement;this.announcementRevision=data.revision;this.refreshAnnouncement();
+      }
+      return true;
+    }
     if(data.type==='conversation'){
+      this.announcementRevision=data.state.revision;
       const previous=new Set(this.messages.map(item=>item.id));
       const messages=this.hidden?[]:data.state.messages;
       if(this.reconnectPending&&this.hadConversation)for(const item of messages)if(!previous.has(item.id))this.noteUnread(item);
       this.reconnectPending=false;this.hadConversation=true;
-      this.revision=data.state.revision;this.messages=messages;this.announcement=data.state.announcement;this.meta=data.state.meta;this.emojiFor=null;this.menuFor=null;
+      this.revision=data.state.revision;this.messages=messages;this.announcement=data.state.announcement;this.pollChoice=Number.isInteger(data.state.pollVote)&&this.announcement?{id:this.announcement.id,option:data.state.pollVote}:null;this.meta=data.state.meta;this.emojiFor=null;this.menuFor=null;
     }else if(['chat_message','chat_reaction','chat_deleted','chat_cleared','chat_settings','announcement'].includes(data.type)){
       if(data.revision<=this.revision)return true;
       this.revision=data.revision;
@@ -160,7 +177,7 @@ export class RoomChat {
         const item=this.messages.find(item=>item.id===data.messageId);if(item)Object.assign(item,{deleted:true,text:'',mentions:[],replyTo:null,reactions:{},myReaction:null});
       }else if(data.type==='chat_cleared'){this.messages=[];this.replyTo=null;this.unread=0;this.mentioned.clear();}
       else if(data.type==='chat_settings'){this.meta=data.meta;this.mentions.invalidate();}
-      else if(data.type==='announcement')this.announcement=data.announcement;
+      else if(data.type==='announcement'){this.announcement=data.announcement;this.announcementRevision=data.revision;}
     }else return false;
     if(!this.meta?.chatReplies||this.replyTo&&!this.messages.some(item=>item.id===this.replyTo&&!item.deleted))this.replyTo=null;
     if(!this.meta?.chatReactions)this.emojiFor=null;
@@ -174,9 +191,9 @@ export class RoomChat {
     const host=this.isHost(),focus=['countdown','question'].includes(phase)||competitionReviewPending(room),disabled=state.connected?'':'disabled';
     const canPause=room?.autoplay?.status==='running'||(room?.autoplay?.status==='off'&&focus);
     const studyControl=canPause?`<button class="quiet-button" data-action="autoplay-pause" ${disabled}>Pause</button>`:'';
-    const hostTools=host&&phase!=='finished'?`<div class="room-host-tools">
-      <button class="quiet-button" data-action="room-settings">${this.icon('settings',16)} Settings</button>
-      ${room?.study?studyControl:`<button class="quiet-button" data-action="announcement-compose" aria-label="Announcement" ${focus?'disabled':''}>${this.icon('announce',16)} Announce</button>`}
+    const hostTools=host&&(!room?.study||phase!=='finished')?`<div class="room-host-tools">
+      ${phase==='finished'?'':`<button class="quiet-button" data-action="room-settings">${this.icon('settings',16)} Settings</button>`}
+      ${room?.study?studyControl:`<button class="quiet-button" data-action="announcement-compose" aria-label="${phase==='finished'?'Poll':'Announcement'}" ${focus||!state.connected?'disabled':''}>${this.icon('announce',16)} ${phase==='finished'?'Poll':'Announce'}</button>`}
     </div>`:'';
     const badge=!this.hidden&&this.mentioned.size?`<span class="chat-mention-badge" aria-hidden="true">${this.mentioned.size}</span><span class="sr-only">${this.mentioned.size} unread mention${this.mentioned.size===1?'':'s'}</span>`:!this.hidden&&this.unread?`<span class="chat-unread">${this.unread}</span>`:'';
     const chat=this.available()?`<button class="quiet-button chat-launch" data-action="${this.hidden?'chat-show':'chat-toggle'}">${this.icon('chat',16)} ${this.hidden?'Show chat':'Chat'}${badge}</button>`:'';
@@ -189,11 +206,19 @@ export class RoomChat {
     return `<button class="${className}" type="button" data-action="apply-chat" data-apply-chat ${pending||waiting?'disabled':''}>${pending?'Request pending':waiting?'Request declined':'Apply for chat access'}</button>`;
   }
   announcementView() {
-    const item=this.announcement;if(!item||this.dismissed===item.id||['countdown','question','finished'].includes(this.state().roomState?.phase))return '';
-    return `<aside class="room-announcement" role="status"><span class="announcement-icon">${this.icon('announce',18)}</span><div><span class="announcement-label">Host</span><p>${announcementText(item,this.state().clock?.now()??Date.now())}</p></div><button class="icon-btn" data-action="announcement-dismiss" aria-label="Dismiss announcement">${this.icon('close',15)}</button></aside>`;
+    const state=this.state(),item=this.announcement;
+    if(!item||this.dismissed===item.id||['countdown','question'].includes(state.roomState?.phase))return '';
+    const poll=item.poll,choice=this.pollChoice?.id===item.id?this.pollChoice.option:null;
+    const buttons=poll&&!this.isHost()?`<div class="announcement-votes" role="group" aria-label="Vote">${poll.options.map((label,option)=>`<button type="button" class="btn small" data-action="announcement-vote" data-option="${option}" aria-pressed="${choice===option}" ${state.connected?'':'disabled'}>${esc(label)}</button>`).join('')}</div>`:'';
+    const counts=poll?.counts,total=counts?.reduce((sum,count)=>sum+count,0);
+    const results=counts?`<details class="announcement-results"><summary>Poll results <span>${total} ${total===1?'vote':'votes'}</span></summary><ul>${poll.options.map((label,option)=>`<li><span>${esc(label)}</span><strong>${counts[option]??0}</strong></li>`).join('')}</ul></details>`:'';
+    return `<aside class="room-announcement" data-announcement-id="${esc(item.id)}" aria-label="${poll?'Host poll':'Host announcement'}"><span class="announcement-icon">${this.icon('announce',18)}</span><div class="announcement-body"><span class="announcement-label">Host</span><p>${announcementText(item,state.clock?.now()??Date.now())}</p>${buttons}${results}</div><button class="icon-btn" data-action="announcement-dismiss" aria-label="Dismiss announcement">${this.icon('close',15)}</button></aside>`;
   }
   tick(now) {
     tickAnnouncement(this.announcement,now);
+    if(this.datePicker?.form.isConnected) {
+      if(this.datePicker.form.querySelector('.announcement-date-picker[open]'))this.datePicker.refresh();
+    } else this.datePicker=null;
     const state=this.state();
     tickAutoplayTimer(now,state.connected?state.roomState:null);
   }
@@ -218,7 +243,7 @@ export class RoomChat {
     this.typing.sync();
     const tools=document.querySelector<HTMLElement>('#room-tools');
     if(tools){const markup=this.tools();if(tools.innerHTML!==markup)tools.innerHTML=markup;tools.hidden=!markup;}
-    const announcement=document.querySelector<HTMLElement>('#room-announcement');if(announcement){const markup=this.announcementView();if(announcement.innerHTML!==markup)announcement.innerHTML=markup;}
+    this.refreshAnnouncement();
     const root=document.querySelector<HTMLElement>('#room-chat-root');if(!root)return;
     const list=document.querySelector<HTMLElement>('.chat-messages'),scroll=list?.scrollTop??0,atBottom=!list||list.scrollHeight-list.clientHeight-list.scrollTop<70;
     const markup=this.panel();this.lockPage(!!markup);
@@ -246,6 +271,28 @@ export class RoomChat {
     const compose=document.querySelector<HTMLTextAreaElement>('#chat-input');if(compose){if(compose.value!==this.draft)compose.value=this.draft;compose.style.height='auto';compose.style.height=Math.min(140,compose.scrollHeight)+'px';}
     const send=root.querySelector<HTMLButtonElement>('button[type="submit"]');if(send){send.disabled=this.sending||!this.state().connected;send.setAttribute('aria-busy',String(this.sending));}
   }
+  refreshAnnouncement() {
+    const root=document.querySelector<HTMLElement>('#room-announcement');
+    if(!root)return;
+    const template=document.createElement('template');
+    template.innerHTML=this.announcementView();
+    const current=root.firstElementChild,next=template.content.firstElementChild;
+    if(current?.getAttribute('data-announcement-id')!==next?.getAttribute('data-announcement-id')){
+      root.replaceChildren(template.content);
+      return;
+    }
+    // Keep the voting buttons and details mounted while other votes arrive.
+    for(const [index,button] of [...root.querySelectorAll<HTMLButtonElement>('[data-action="announcement-vote"]')].entries()){
+      const target=next?.querySelectorAll<HTMLButtonElement>('[data-action="announcement-vote"]')[index];
+      if(target){button.disabled=target.disabled;button.setAttribute('aria-pressed',target.getAttribute('aria-pressed'));}
+    }
+    const results=current?.querySelector('.announcement-results'),updated=next?.querySelector('.announcement-results');
+    if(results&&updated&&results.innerHTML!==updated.innerHTML){
+      results.querySelector('summary span').textContent=updated.querySelector('summary span').textContent;
+      results.querySelector('ul').replaceChildren(...updated.querySelector('ul').childNodes);
+    }
+    this.tick(this.state().clock?.now()??Date.now());
+  }
   close() {
     this.open=false;this.typing.sync();
     if(document.activeElement?.closest('.chat-panel'))(document.activeElement as HTMLElement).blur();
@@ -267,8 +314,36 @@ export class RoomChat {
   }
   composeAnnouncement() {
     const room=this.state().roomState;
-    const hint=room?.extendedHosting ? 'Quiz starts in {3d} · Up to 7 days, within the room’s expiry' : 'Quiz starting in {20} minutes · 1–60 mins';
-    this.modal('Announcement',`<form id="announcement-form"><div class="field"><label class="sr-only" for="announcement-text">Announcement</label><textarea id="announcement-text" maxlength="240" placeholder="Quiz starting in {20} minutes" required>${esc(this.announcement?.text||'')}</textarea><span class="hint">${hint}</span></div>${room?.phase==='lobby'?`<label class="room-setting-row" for="announcement-remove-on-start"><span>Remove when the quiz starts</span><input type="checkbox" id="announcement-remove-on-start" role="switch"${this.announcement?.removeOnStart?' checked':''}></label>`:''}<div id="form-error" role="alert"></div><button class="btn primary full" type="submit">Send to everyone</button></form>`,this.announcement?'<button class="quiet-button" data-action="announcement-clear">Remove announcement</button>':'');
+    const item=this.announcement,date=item?.schedule?.at;
+    const hint=room?.extendedHosting?'Starts in {3d} · Up to 7 days':'Starts in {20} minutes · 1–60 mins';
+    const draft=(item?.text??'')+(item?.poll?' '+item.poll.options.map(option=>'{'+option+'}').join(' '):'');
+    this.modal(room?.phase==='finished'?'Poll':'Announcement',`<form id="announcement-form">
+      <div class="field"><label class="sr-only" for="announcement-text">Announcement</label><textarea id="announcement-text" maxlength="240" placeholder="Play one more quiz? {Yes} {No}" required>${esc(draft)}</textarea><span class="hint">Poll: Play one more quiz? {Yes} {No}${room?.phase==='lobby'?'<br>Countdown: '+hint:''}</span></div>
+      <label class="room-setting-row" data-poll-setting ${item?.poll?'':'hidden'}><span>Share poll results</span><input type="checkbox" id="announcement-poll-results" role="switch"${item?.poll?.showResults?' checked':''}></label>
+      ${room?.phase==='lobby'?`${announcementDatePicker(!!date)}
+      <label class="room-setting-row" for="announcement-remove-on-start"><span>Remove when the quiz starts</span><input type="checkbox" id="announcement-remove-on-start" role="switch"${item?.removeOnStart?' checked':''}></label>`:''}
+      <div id="form-error" role="alert"></div><button class="btn primary full" type="submit">Send to everyone</button></form>`,item?'<button class="quiet-button" data-action="announcement-clear">Remove announcement</button>':'');
+    const form=document.querySelector<HTMLFormElement>('#announcement-form');
+    this.datePicker=form?bindAnnouncementDate(form,()=>{
+      const state=this.state();
+      return {now:state.clock?.now()??Date.now(),expiry:state.roomState?.autoplay?.latestStartAt};
+    },date):null;
+  }
+  async vote(option: number) {
+    const item=this.announcement;
+    if(!item?.poll||this.voting||!this.state().connected||this.isHost())return;
+    this.voting=item.id;
+    try {
+      const result=await this.request('announce_vote',{announcementId:item.id,option});
+      if(this.announcement?.id===item.id)this.pollChoice={id:item.id,option:result.vote};
+    }catch(error){this.notify(error.message,true);}
+    finally{this.voting=null;this.refreshAnnouncement();}
+  }
+  updateAnnouncementFields(input: HTMLTextAreaElement) {
+    const toggle=input.form?.querySelector<HTMLElement>('[data-poll-setting]');
+    if(!toggle)return;
+    try{toggle.hidden=!announcementPoll(input.value.trim()).options;}
+    catch{toggle.hidden=false;}
   }
   handleAction(action,element) {
     if(action==='chat-mention-select'){this.mentions.choose(element.dataset.id);return true;}
@@ -291,6 +366,7 @@ export class RoomChat {
     else if(action==='chat-settings'){this.close();this.settings();}
     else if(action==='announcement-compose'){this.close();this.composeAnnouncement();}
     else if(action==='announcement-dismiss')this.dismissed=this.announcement?.id;
+    else if(action==='announcement-vote'){void this.vote(Number(element.dataset.option));return true;}
     else if(action==='announcement-clear')void this.request('announce',{text:''}).then(()=>this.closeModal()).catch(error=>this.notify(error.message,true));
     this.refresh();
     if(action==='chat-reply')document.querySelector<HTMLTextAreaElement>('#chat-input')?.focus({preventScroll:true});
@@ -299,15 +375,34 @@ export class RoomChat {
   }
   async submit(form: HTMLFormElement) {
     if(form.id==='chat-form'){
-      if(this.sending||!this.state().connected||!this.draft.trim())return;
+      const input=form.querySelector<HTMLTextAreaElement>('#chat-input');
+      if(this.sending||!this.state().connected||!input?.value.trim())return;
+      if(input.value!==this.draft)this.mentions.input(input);
+      const draft=this.draft,replyTo=this.replyTo,marks=this.mentions.marks,payload=this.mentions.payload(),room=this.state().room;
+      this.sending=true;
       this.typing.stop();
-      const text=this.draft,replyTo=this.replyTo,payload=this.mentions.payload();this.sending=true;this.mentions.close();this.refresh();
-      try{await this.request('chat_send',{...payload,replyTo});if(this.draft===text){this.draft='';this.mentions.reset();}if(this.replyTo===replyTo)this.replyTo=null;}
-      finally{this.sending=false;this.refresh();document.querySelector<HTMLTextAreaElement>('#chat-input')?.focus({preventScroll:true});}
+      this.draft='';this.replyTo=null;this.mentions.reset();this.refresh();
+      try{await this.request('chat_send',{...payload,replyTo});}
+      catch(error){
+        // Restore a failed send only if there is no newer draft or reply to keep.
+        if(this.state().room===room&&!this.draft&&!this.replyTo){
+          this.draft=draft;this.mentions.text=draft;this.mentions.marks=marks;
+          if(this.meta?.chatReplies&&this.messages.some(item=>item.id===replyTo&&!item.deleted))this.replyTo=replyTo;
+        }
+        throw error;
+      }
+      finally{this.sending=false;this.refresh();}
     }else if(form.id==='chat-unlock-form'){
       await this.request('chat_unlock',{code:document.querySelector<HTMLInputElement>('#chat-unlock-code').value});this.closeModal();this.settings();
     }else if(form.id==='announcement-form'){
-      await this.request('announce',{text:form.querySelector<HTMLTextAreaElement>('#announcement-text').value,removeOnStart:form.querySelector<HTMLInputElement>('#announcement-remove-on-start')?.checked===true});this.closeModal();
+      const scheduledAt=this.datePicker?.form===form?this.datePicker.value():undefined;
+      await this.request('announce',{
+        text:form.querySelector<HTMLTextAreaElement>('#announcement-text').value,
+        removeOnStart:form.querySelector<HTMLInputElement>('#announcement-remove-on-start')?.checked===true,
+        showPollResults:form.querySelector<HTMLInputElement>('#announcement-poll-results')?.checked===true,
+        ...(scheduledAt?{scheduledAt}:{})
+      });
+      if(form.isConnected)this.closeModal();
     }else if(form.id==='chat-settings-form'){
       await this.request('chat_settings',{settings:{chatMode:document.querySelector<HTMLSelectElement>('#live-chat-mode').value,chatReplies:document.querySelector<HTMLInputElement>('#live-chat-replies').checked,chatReactions:document.querySelector<HTMLInputElement>('#live-chat-reactions').checked,chatMentions:document.querySelector<HTMLInputElement>('#live-chat-mentions').checked}});this.closeModal();
     }

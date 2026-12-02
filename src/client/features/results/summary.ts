@@ -5,6 +5,7 @@ import { reportIcon } from './icons.js';
 import {competitionWinners} from '../live/competition.js';
 import {lifeGameFinish, lifeStandings, livesText, resultHasPoints, resultMetrics, startingLives} from './lives.js';
 import {csv} from './data.js';
+import {basicResultStatus} from './autosave.js';
 export function createFeaturesResultsSummary(context: AppContext) {
     const S = context.state;
     function leaderboard(players) { return `<div class="leaderboard">${players.map((p, i) => `<div class="leader-row"><span class="leader-rank">${(p.rank ?? i + 1) === 1 ? '✳' : String(p.rank ?? i + 1).padStart(2, '0')}</span><span class="leader-name">${esc(p.name)}${p.id === S.room?.playerId ? ' <span class="muted">(you)</span>' : ''}</span><span class="leader-points">${Number(p.score || 0).toLocaleString()} <span class="muted small">pts</span></span></div>`).join('')}</div>`; }
@@ -24,7 +25,7 @@ export function createFeaturesResultsSummary(context: AppContext) {
         }
         const outcome = lives ? lifeGameFinish(st, show)
             : competitionWinners(st, isHost) + (!rounds.length && show ? leaderboard(st.leaderboard || []) : '');
-        const heading = `<div class="results-head"><h1>${st.settings?.game || lives ? 'Game complete' : 'Quiz complete'}</h1><p>${esc(st.title)}</p>${st.me?.justForFun ? '<p class="muted">Just for fun</p>' : ''}</div>`;
+        const heading = `<div class="results-head"><h1>${st.playedGame || st.settings?.game || lives ? 'Game complete' : 'Quiz complete'}</h1><p>${esc(st.title)}</p>${st.me?.justForFun ? '<p class="muted">Just for fun</p>' : ''}</div>`;
         const replay = st.replay?.reportId;
         const drawn = !st.competition && st.winners?.length ? `<div class="card draw-card results-controls">
             <h2>Draw winner${st.winners.length === 1 ? '' : 's'}</h2>${st.winners.map(p => `<div class="winner-name">${esc(p.name)}</div>`).join('')}</div>` : '';
@@ -38,12 +39,15 @@ export function createFeaturesResultsSummary(context: AppContext) {
             </form>
         </details>`;
         const controls = isHost ? `<section class="results-controls"><div class="row wrap results-actions">
-            ${replay ? `<button class="btn primary" type="button" data-action="game-replay-open" data-needs-connection>${icon('play',16)} Play again</button>` : ''}
-            <a class="btn" href="#results/live/${st.code}">${reportIcon('analytics', 18)} Detailed results</a>
-            <button class="btn" data-action="save-report">${icon('check', 15)} Save results</button>
-            <button class="btn" data-action="results-csv">${icon('download', 15)} CSV</button>
-            <a class="btn${replay ? '' : ' primary'}" href="#dashboard">My quizzes ${icon('arrow', 15)}</a>
-            </div><p class="results-expiry-note muted">Unsaved results are deleted 15 minutes after the quiz ends.</p>${draw}</section>`
+            <a class="btn primary" href="#dashboard">My quizzes ${icon('arrow', 15)}</a>
+            ${st.reportId?`<div class="basic-result-status" data-basic-result-status aria-live="polite">${basicResultStatus(context,st.reportId)}</div>`:''}
+            </div><details class="room-advanced" data-room-advanced="finish"><summary>Advanced features</summary>
+            <div class="room-advanced-actions">
+                ${st.quizChange?`<button class="quiet-button" type="button" data-action="saved-quiz-open" data-mode="restart" data-needs-connection>${icon('plus',16)} Host another quiz</button>`:''}
+                ${replay?`<button class="quiet-button" type="button" data-action="game-replay-open" data-needs-connection>${icon('play',16)} Play again</button>`:''}
+                <a class="quiet-button" href="#results/live/${st.code}">${reportIcon('analytics', 16)} Detailed results</a>
+                <button class="quiet-button" data-action="results-csv">${icon('download', 15)} Standings CSV</button>
+            </div><p class="results-expiry-note muted">Save detailed results within 15 minutes.</p>${draw}</details></section>`
             : `<div class="results-home"><a class="quiet-button" href="#">Home ${icon('arrow', 14)}</a></div>`;
         return `<main>${heading}${outcome}${rounds.length ? roundHistory(rounds, show, lives) : ''}${drawn}${controls}</main>`;
     }

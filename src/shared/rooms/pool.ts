@@ -57,7 +57,7 @@ export function pooledRooms(env: PoolEnvironment, local) {
   }
   async function ownerRoom(code, op, data) {
     if (await local.available(code)) {
-      const args=op==='close'?[data.roomId,data.options]:op==='replayGame'?[data.reportId,data.mode]:op==='scheduleHosting'?[data.change]:[];
+      const args=op==='close'?[data.roomId,data.options]:op==='replayGame'?[data.reportId,data.mode]:['scheduleHosting','changeSavedQuiz'].includes(op)?[data.change]:op==='report'?[data.basic===true]:[];
       return local[op](code,data.ownerId,...args);
     }
     const node = remoteFor(code);if (!node) throw new HttpError(404, 'Room is not available.');
@@ -87,8 +87,9 @@ export function pooledRooms(env: PoolEnvironment, local) {
       return lists.flat().sort((a, b) => b.expires - a.expires);
     },
     close: (code, ownerId, roomId, options = {}) => ownerRoom(code, 'close', {ownerId, roomId, options}),
-    report: (code, ownerId) => ownerRoom(code, 'report', {ownerId}),
+    report: (code, ownerId, basic=false) => ownerRoom(code, 'report', {ownerId, basic}),
     replayGame: (code, ownerId, reportId, mode) => ownerRoom(code, 'replayGame', {ownerId, reportId, mode}),
+    changeSavedQuiz: (code, ownerId, change) => ownerRoom(code, 'changeSavedQuiz', {ownerId, change}),
     scheduleHosting: (code, ownerId, change) => ownerRoom(code, 'scheduleHosting', {ownerId, change}),
     async imageInUse(ownerId, url) {return (await Promise.all([local.imageInUse(ownerId, url), ...pool.peers.map(node => call(env, node, 'imageInUse', {ownerId, url}))])).some(Boolean);},
     async purgeOwner(ownerId) {await Promise.all([local.purgeOwner(ownerId), ...pool.peers.map(node => call(env, node, 'purgeOwner', {ownerId}))]);}
@@ -111,14 +112,15 @@ export async function handleRoomRelay(request: Request, env: PoolEnvironment, lo
     if(op==='create'&&pool.self===pool.primary)throw new HttpError(403,'Open your dashboard to host a quiz.');
     if (!data || typeof data !== 'object') throw new HttpError(400, 'Invalid room service request.');
     if (op !== 'available' && !validOwner(data.ownerId)) throw new HttpError(400, 'Invalid account.');
-    if (['available', 'close', 'report', 'replayGame', 'scheduleHosting'].includes(op) && !/^\d{6}$/.test(data.code)) throw new HttpError(400, 'Invalid room.');
+    if (['available', 'close', 'report', 'replayGame', 'changeSavedQuiz', 'scheduleHosting'].includes(op) && !/^\d{6}$/.test(data.code)) throw new HttpError(400, 'Invalid room.');
     let value;
     if (op === 'available') value = await local.available(data.code);
     else if (op === 'create') value = await local.create(data);
     else if (op === 'list') value = await local.list(data.ownerId);
     else if (op === 'close') value = await local.close(data.code, data.ownerId, data.roomId, data.options);
-    else if (op === 'report') value = await local.report(data.code, data.ownerId);
+    else if (op === 'report') value = await local.report(data.code, data.ownerId, data.basic===true);
     else if (op === 'replayGame') value = await local.replayGame(data.code,data.ownerId,data.reportId,data.mode);
+    else if (op === 'changeSavedQuiz') value = await local.changeSavedQuiz(data.code,data.ownerId,data.change);
     else if (op === 'scheduleHosting') value = await local.scheduleHosting(data.code,data.ownerId,data.change);
     else if (op === 'imageInUse' && typeof data.url === 'string' && data.url.length <= 2048) value = await local.imageInUse(data.ownerId, data.url);
     else if (op === 'purgeOwner') value = await local.purgeOwner(data.ownerId);

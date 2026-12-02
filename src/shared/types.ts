@@ -93,7 +93,7 @@ export interface RoomPlayer {
   mediaVersion?: number; mediaReady?: string; mediaReadyToken?: string; kicked?: boolean; lastSeenAt?: number;
   lives?: number; team?: TeamId; joinOrder?: number; avatar?: AvatarProfile; elimination?: Elimination;
 }
-export type RoomResultPlayer = Pick<RoomPlayer, 'id' | 'name' | 'connected'> & {justForFun: boolean};
+export type RoomResultPlayer = Pick<RoomPlayer, 'id' | 'name' | 'connected'> & {justForFun: boolean; team?: TeamId};
 export interface Standing { id: string; name: string; score: number; rank?: number; correct?: number; connected?: boolean; lives?: number; team?: TeamId; elimination?: Elimination }
 export interface RoundResult {
   id: string; index: number; title: string; reward: string; leaderboard: Standing[];
@@ -106,6 +106,24 @@ export interface MediaGate {
   token: string; ids?: string[]; forced?: boolean; deadline?: number; startedAt?: number; hostRequired?: boolean;
   hostReady?: boolean; ready?: string[]; assetIds?: string[];
   playerIds?: string[]; readyIds?: string[]; earliestStart?: number; timeoutAt?: number;
+}
+/** A private score sheet. Each answer uses + (correct), x (incorrect), or - (ungraded). */
+export interface BasicResults {
+  version: 1;
+  questions: string[];
+  participants: Array<{name: string; marks: string; points?: number; lives?: number; eliminatedOn?: number; team?: TeamId}>;
+  startingLives?: number;
+  showPoints?: boolean;
+}
+export type RoomQuizSettingsSource = 'room' | 'saved';
+export type QuestionPlaySettings = Pick<GameSettings, 'scoring' | 'showLeaderboard' | 'showQuestionType' | 'showAnswerOptions' | 'questionDelay' | 'game'>;
+export interface RoomQuizChange {
+  mode: 'restart' | 'continue';
+  reportId: string;
+  quiz: Quiz;
+  questionIds?: string[];
+  atQuestion?: string;
+  settingsSource?: RoomQuizSettingsSource;
 }
 export interface RoomMeta { ownerId: string; quizId: string; title: string; reportId: string; expiresAt: number }
 export interface RoomIdentity {
@@ -124,6 +142,8 @@ export interface ChatMember { id: string; name: string; role: 'host' | 'player' 
 export interface Announcement {
   id: string; text: string; at?: number; createdAt?: number; countdown?: {endsAt: number; start: number; end: number; minutes?: number};
   removeOnStart?: boolean;
+  schedule?: {at: number; start: number; end: number};
+  poll?: {options: string[]; showResults: boolean; counts?: number[]};
 }
 export interface ChatMessage {
   id: string; text: string; senderId: string; senderName: string; role: string;

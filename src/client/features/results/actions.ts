@@ -15,11 +15,16 @@ export function createFeaturesResultsActions(context: AppContext) {
     return { actions: {
             'report-csv': async el => {
                 const report = await context.loadSavedReport(el.dataset.id), results = report.results ?? {};
+                if (results.basic?.version === 1 && !Array.isArray(results.questions)) {
+                    const {downloadBasicResults} = await import('./basic-sheet.js');
+                    downloadBasicResults(results.basic, report.quiz_title || 'Quiz');
+                    return;
+                }
                 const ranked = results.competition?.rankedByElimination === true;
                 const standings = (ranked ? results.overallLeaderboard : results.leaderboard) ?? results.players ?? (Array.isArray(results) ? results : []);
                 download(`${slug(report.quiz_title || 'quiz')}-results.csv`, csvFor(standings, results.roundResults || [], startingLives(results), results.competition?.winners ?? results.winners ?? [], resultHasPoints(results), ranked), 'text/csv;charset=utf-8');
             },
-            'report-view': async el => { const item = S.reports.find(r => r.id === el.dataset.id); if (item?.isDetailed) {
+            'report-view': async el => { const item = S.reports.find(r => r.id === el.dataset.id); if (item?.isDetailed || item?.isBasic) {
                 location.hash = '#results/saved/' + item.id;
                 return;
             } const report=await context.loadSavedReport(el.dataset.id); if(location.hash!=='#dashboard')return; const players = report.results?.leaderboard || report.results?.players || (Array.isArray(report.results) ? report.results : []); modal(report.quiz_title || 'Quiz results', `<p>${dateLabel(report.created_at)} · Code ${esc(report.room_code)}</p><div class="report-detail">${report.results?.roundResults?.length ? roundHistory(report.results.roundResults, true, startingLives(report.results)) : startingLives(report.results ?? {}) ? lifeStandings(report.results.overallLeaderboard ?? players, startingLives(report.results), {points: resultHasPoints(report.results)}) : leaderboard(players)}</div>`, `<button class="btn primary" data-action="report-csv" data-id="${report.id}">Download CSV</button>`); },

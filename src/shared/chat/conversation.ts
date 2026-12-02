@@ -1,8 +1,9 @@
 import type {RoomIdentity, RoomPhase, RoomPlayer, ChatSettings, ChatMessage, ChatTypingEvent, Announcement, DataRecord} from '../types.js';
-import {announcementCountdown} from './announcements.js';
+import {announcementCountdown,announcementSchedule} from './announcements.js';
+import {announcementPoll} from '../../client/core/announcement-poll.js';
 import {mentionMembers,messageMentions} from './mentions.js';
 // Room-only text conversation. Never part of quiz scoring or saved reports.
-export const CONVERSATION_COMMANDS = new Set(['chat_members','chat_send','chat_react','chat_delete','chat_clear','chat_settings','chat_unlock','announce']);
+export const CONVERSATION_COMMANDS = new Set(['chat_members','chat_send','chat_react','chat_delete','chat_clear','chat_settings','chat_unlock','announce','announce_vote']);
 export const CHAT_MODES = new Set(['off','lobby','breaks','rounds']);
 export const REACTIONS = ['👍','❤️','😂','🎉','👏','😮'];
 const TYPING_DURATION_MS = 6500;
@@ -26,6 +27,7 @@ export class RoomConversation {
   declare messages: ChatMessage[];
   declare announcement: Announcement | null;
   declare revision: number;
+  declare pollVotes: Map<string, number>;
   declare rates: Map<string, {at: number; count: number; last: number}>;
   declare roomRate: {at: number; count: number};
 
@@ -35,11 +37,20 @@ export class RoomConversation {
     this.messages=copy(saved?.messages??[]).slice(-60);
     this.announcement=copy(saved?.announcement??null);
     this.revision=saved?.revision??0;
+    this.pollVotes=new Map(this.announcement?.poll ? saved?.pollVotes??[] : []);
     this.rates=new Map();this.roomRate={at:0,count:0};
   }
-  serialize() { return copy({config:this.config,messages:this.messages,announcement:this.announcement,revision:this.revision}); }
-  finish() {if(this.announcement){this.announcement=null;this.revision++;}}
-  visibleAnnouncement(phase: ConversationPhase) {return ['countdown','question','finished','disabled'].includes(phase)?null:copy(this.announcement);}
+  serialize() { return copy({config:this.config,messages:this.messages,announcement:this.announcement,revision:this.revision,...(this.pollVotes.size?{pollVotes:[...this.pollVotes]}:{})}); }
+  finish() {if(this.announcement){this.announcement=null;this.pollVotes.clear();this.revision++;}}
+  visibleAnnouncement(phase: ConversationPhase, host = false): Announcement | null {
+    if (['countdown','question','disabled'].includes(phase) || !this.announcement) return null;
+    const item: Announcement = copy(this.announcement);
+    if (item.poll && (host || item.poll.showResults)) {
+      item.poll.counts = item.poll.options.map(() => 0);
+      for (const vote of this.pollVotes.values()) if (vote >= 0 && vote < item.poll.counts.length) item.poll.counts[vote]++;
+    }
+    return item;
+  }
   metadata(phase: ConversationPhase) {
     const mode=this.config.chatMode;
     const open=this.unlocked&&mode!=='off'&&!['countdown','question','disabled'].includes(phase)&&
@@ -89,23 +100,28 @@ export class RoomConversation {
   }
   snapshot(identity: RoomIdentity, phase: ConversationPhase, announcementPhase=phase) {
     const actorId=identity.role==='host'?'host':identity.playerId;
-    return {revision:this.revision,meta:this.metadata(phase),announcement:this.visibleAnnouncement(announcementPhase),messages:identity.chatSubscribed===false||!this.unlocked||phase==='disabled'?[]:this.messages.map(message=>this.publicMessage(message,actorId))};
+    const announcement=this.visibleAnnouncement(announcementPhase,identity.role==='host');
+    const pollVote=announcement?.poll?this.pollVotes.get(actorId):undefined;
+    return {revision:this.revision,meta:this.metadata(phase),announcement,pollVote,messages:identity.chatSubscribed===false||!this.unlocked||phase==='disabled'?[]:this.messages.map(message=>this.publicMessage(message,actorId))};
   }
   rate(actor, kind, now) {
     const key=actor.id+':'+kind,entry=this.rates.get(key)??{at:now,count:0,last:-Infinity};
     const window=kind==='chat_send'?60000:10000,limit=kind==='chat_send'?15:16;
     if(now-entry.at>=window){entry.at=now;entry.count=0;}
     if(now-entry.last<(kind==='chat_send'?700:200)||entry.count>=limit)fail('Please wait a moment before sending again.');
-    if(now-this.roomRate.at>=1000)this.roomRate={at:now,count:0};
-    if(this.roomRate.count>=25)fail('Chat is busy. Try again in a moment.');
-    entry.last=now;entry.count++;this.rates.set(key,entry);this.roomRate.count++;
+    if(kind!=='announce_vote'){
+      if(now-this.roomRate.at>=1000)this.roomRate={at:now,count:0};
+      if(this.roomRate.count>=25)fail('Chat is busy. Try again in a moment.');
+      this.roomRate.count++;
+    }
+    entry.last=now;entry.count++;this.rates.set(key,entry);
   }
-  command(identity: RoomIdentity, message: DataRecord, {phase,announcementPhase=phase,players,now,hostPlayerId=null,hostAvatar=null,extendedUntil=undefined as number|undefined}): DataRecord {
+  command(identity: RoomIdentity, message: DataRecord, {phase,announcementPhase=phase,players,now,hostPlayerId=null,hostAvatar=null,extendedUntil=undefined as number|undefined,expiresAt=now+86_400_000}): DataRecord {
     const actor=this.actor(identity,players,hostAvatar),host=actor.role==='host';
     const requestId=typeof message.requestId==='string'&&/^[a-zA-Z0-9-]{1,80}$/.test(message.requestId)?message.requestId:null;
     if(!requestId)fail('A message reference is required.');
-    if(phase==='disabled'||phase==='finished'&&['chat_settings','chat_unlock','announce'].includes(message.type))fail('This action is unavailable in this room.');
-    let event;
+    if(phase==='disabled'||phase==='finished'&&['chat_settings','chat_unlock'].includes(message.type))fail('This action is unavailable in this room.');
+    let event, vote: number | undefined;
     if(['chat_send','chat_react'].includes(message.type)&&!this.metadata(phase).open)fail('Chat is closed for this part of the quiz.');
     if(message.type==='chat_members'){
       if(identity.chatSubscribed===false||!this.metadata(phase).open)fail('Chat is closed for this part of the quiz.');
@@ -128,6 +144,16 @@ export class RoomConversation {
       const item={id:crypto.randomUUID(),senderId:actor.id,senderName:actor.name,role:actor.role,text:body,mentions,replyTo,at:now,requestId,reactions:{},...(actor.avatar?{senderAvatar:actor.avatar}:{})};
       this.messages.push(item);if(this.messages.length>60)this.messages.shift();
       event={type:'chat_message',message:this.publicMessage(item,null)};
+    }else if(message.type==='announce_vote'){
+      const item=this.announcement, player=players.get(identity.playerId);
+      if(host||!player?.connected||player.kicked||player.id===hostPlayerId)fail('Join as a participant to vote.');
+      if(!item?.poll||item.id!==message.announcementId||['disabled','countdown','question'].includes(announcementPhase))fail('This poll is no longer available.');
+      vote=message.option;
+      if(!Number.isSafeInteger(vote)||vote<0||vote>=item.poll.options.length)fail('Choose an option in this poll.');
+      if(this.pollVotes.get(actor.id)===vote)return {channel:'conversation',type:'chat_ack',requestId,vote};
+      this.rate(actor,message.type,now);
+      this.pollVotes.set(actor.id,vote);
+      event={type:'announcement_poll',announcement:this.visibleAnnouncement(announcementPhase,true)};
     }else if(message.type==='chat_react'){
       if(!this.config.chatReactions||!REACTIONS.includes(message.emoji))fail('Choose an available reaction.');
       const item=this.messages.find(item=>item.id===message.messageId&&!item.deleted);
@@ -143,11 +169,17 @@ export class RoomConversation {
       if(!host)fail('Only the host can do that.');
       if(message.type==='announce'){
         if(['countdown','question'].includes(announcementPhase))fail('Send announcements between questions.');
-        const body=message.text===''?'':text(message.text,240);
+        const {body,options}=message.text===''?{body:'',options:null}:announcementPoll(text(message.text,240));
+        if(phase==='finished'&&body&&!options)fail('This action is unavailable after the quiz. Add a poll to ask participants a question.');
+        if(message.scheduledAt!=null&&phase!=='lobby')fail('Choose a date and time from the lobby.');
+        if(message.showPollResults!=null&&typeof message.showPollResults!=='boolean')fail('Choose who can see poll results.');
+        const schedule=body?announcementSchedule(body,message.scheduledAt,now,expiresAt):null;
         const countdown=body?announcementCountdown(body,now,extendedUntil):null;
+        if(schedule&&countdown)fail('Use a countdown or a date and time.');
         this.rate(actor,'announce',now);
-        this.announcement=body?{id:crypto.randomUUID(),text:body,at:now,...(countdown?{countdown}:{}),...(phase==='lobby'&&message.removeOnStart===true?{removeOnStart:true}:{})}:null;
-        event={type:'announcement',announcement:copy(this.announcement)};
+        this.pollVotes.clear();
+        this.announcement=body?{id:crypto.randomUUID(),text:body,at:now,...(countdown?{countdown}:{}),...(schedule?{schedule}:{}),...(options?{poll:{options,showResults:message.showPollResults===true}}:{}),...(phase==='lobby'&&message.removeOnStart===true?{removeOnStart:true}:{})}:null;
+        event={type:'announcement',announcement:this.visibleAnnouncement(announcementPhase,true)};
       }else if(message.type==='chat_settings'){
         const config=chatSettings(message.settings);
         if(!this.unlocked&&config.chatMode!=='off')fail('Unlock chat for your account with a 12-digit code.');
@@ -163,6 +195,32 @@ export class RoomConversation {
       }else fail('Chat command is unsupported.');
     }
     this.revision++;
-    return {channel:'conversation',type:'chat_ack',requestId,event:{...event,revision:this.revision}};
+    return {channel:'conversation',type:'chat_ack',requestId,...(vote===undefined?{}:{vote}),event:{...event,revision:this.revision}};
   }
+}
+
+// Persist each vote, but combine tally broadcasts when many participants vote together.
+export class AnnouncementTally {
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private latest: DataRecord | null = null;
+  queue(event: DataRecord, send: (event: DataRecord) => void) {
+    this.latest=event;
+    if(this.timer)return;
+    this.timer=setTimeout(()=>{
+      const update=this.latest;
+      this.latest=null;this.timer=null;
+      if(update)send(update);
+    },250);
+  }
+}
+
+// Announcements reach people who hide chat. Private totals stay on the host connection.
+export function conversationPacket(event: DataRecord, host: boolean) {
+  const poll=event.announcement?.poll;
+  if(poll&&!host&&!poll.showResults){
+    if(event.type==='announcement_poll')return null;
+    const {counts,...visible}=poll;
+    return JSON.stringify({...event,announcement:{...event.announcement,poll:visible}});
+  }
+  return JSON.stringify(event);
 }

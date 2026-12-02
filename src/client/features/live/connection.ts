@@ -5,6 +5,8 @@ import { icon } from '../../core/icons.js';
 import { RoomClock } from './clock.js';
 import {readAvatarProfile} from '../avatars/picker.js';
 import { RoomChat } from '../chat/room-chat.js';
+import {saveBasicResults} from '../results/autosave.js';
+import {accountViews} from '../../core/view-cache.js';
 import { RoomImages } from '../media/images.js';
 export function createFeaturesLiveConnection(context: AppContext) {
     const S = context.state;
@@ -268,6 +270,10 @@ export function createFeaturesLiveConnection(context: AppContext) {
                 S.retries = 0;
                 S.roomState = data.state;
                 if(room.role==='host'){
+                    if(data.state.phase==='finished'&&(previousPhase!=='finished'||initialState)){
+                        accountViews.invalidate('rooms:');
+                        void saveBasicResults(context);
+                    }
                     room.study=data.state.study===true;
                     room.playerId=data.state.me?.id;
                 }

@@ -85,7 +85,7 @@ export function gameStageMarkup(state: DataRecord) {
     lastFrame = {key, revealed: visibleAnswers.length, charged, summary: status};
     const total = Number(review?.stageTotal ?? review?.total) || 0;
     const progress = total > 0 && (revealInTurns || visibleAnswers.length > 0)
-        ? `${visibleAnswers.length} / ${total} revealed` : String(players.length);
+        ? `${visibleAnswers.length} / ${total} revealed` : String(lobby ? (state.participantCount ?? players.length) : players.length);
     const hostAnswer = review?.stage === 'revealing' ? '' : review?.hostAnswer;
 
     return `<section class="game-stage" aria-labelledby="game-stage-title"${showLives ? ' data-show-lives' : ''}>

@@ -3,6 +3,8 @@ import { quizTags } from '../../core/tags.js';
 import { $, uid } from '../../core/dom.js';
 import {optimizeQuizImage} from '../media/optimize.js';
 import {QuizHistory} from './history.js';
+import {VIEW_FRESH_MS, accountViews, accountViewScope} from '../../core/view-cache.js';
+import type {DataRecord, Quiz} from '../../../shared/types.js';
 export function createFeaturesEditorData(context: AppContext) {
     const S = context.state;
     const history = new QuizHistory();
@@ -16,30 +18,44 @@ export function createFeaturesEditorData(context: AppContext) {
     const getToken = (...args) => context.getToken(...args);
     const request = (...args) => context.request(...args);
     async function openEditor(id) {
-        const owner=activeUser()?.id,version=context.routeVersion;
+        const owner=activeUser()?.id,scope=accountViewScope(S),version=context.routeVersion;
+        const current=()=>scope===accountViewScope(S)&&version===context.routeVersion;
         S.studyQuestionsShownFor = null;
         if (S.draft?.id === id) {
             renderEditor();
             return;
         }
+        if(!S.accountUsage||S.usageOwner!==owner){
+            void accountViews.load<DataRecord>('usage:'+scope,
+                ()=>context.backend('/api/account/usage',null,'GET',true,{signal:AbortSignal.timeout(12000)})).then(usage=>{
+                if(scope!==accountViewScope(S)||!usage?.limits)return;
+                S.accountUsage=usage;S.usageOwner=owner;
+                if(!current())return;
+                const input=$<HTMLInputElement>('#participant-limit'), hint=$('#participant-limit-hint');
+                if(input)input.max=String(usage.limits.participants);
+                if(hint)hint.textContent='0 = account limit · '+Number(usage.limits.participants).toLocaleString()+' maximum';
+            }).catch(()=>{});
+        }
         let quiz = S.quizzes.find(q => q.id === id);
         if (!Array.isArray(quiz?.questions)) {
-            quiz=null;
-            loading('Opening your quiz…');
+            const key='quiz:'+scope+':'+id;
+            const cached=accountViews.read<Quiz>(key,VIEW_FRESH_MS);
+            const cancel=cached?()=>{}:loading('Opening your quiz…','Edit quiz');
             try {
-                quiz = (await db(`giveaway_quizzes?id=eq.${encodeURIComponent(id)}&select=*`))[0];
-            }
-            catch (e) {
-                toast(e.message, true);
-            }
+                quiz = await accountViews.load<Quiz>(key,async()=>
+                    (await db(`giveaway_quizzes?id=eq.${encodeURIComponent(id)}&owner_id=eq.${encodeURIComponent(owner)}&select=*`,
+                        {signal:AbortSignal.timeout(12000)}))?.[0],undefined,
+                    item=>Array.isArray(item?.questions)&&item.questions.length<=150&&!item.questions.some(q=>
+                        q.image?.startsWith('data:')||q.options?.some(o=>o.image?.startsWith('data:'))));
+            } catch (error) {
+                if(current()&&error.name!=='AbortError')toast(error.message,true);
+            } finally {cancel();}
         }
-        if (owner!==activeUser()?.id||version!==context.routeVersion) return;
+        if (!current()) return;
         if (!quiz || !Array.isArray(quiz.questions)) {
             location.hash = '#dashboard';
             return;
         }
-        if(!S.accountUsage||S.usageOwner!==owner){try{const usage=await context.backend('/api/account/usage',null,'GET');if(owner===activeUser()?.id){S.accountUsage=usage;S.usageOwner=owner;}}catch{}}
-        if(owner!==activeUser()?.id||version!==context.routeVersion)return;
         S.draft = structuredClone({...quiz,questions:quiz.questions});
         S.draft.settings = { ...defaultSettings(), ...S.draft.settings };
         S.draft.tags = quizTags(quiz);
