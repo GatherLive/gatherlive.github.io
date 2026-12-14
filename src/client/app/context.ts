@@ -138,6 +138,7 @@ type RuntimeMethod =
   | 'sendAnswer'
   | 'settingsView'
   | 'shell'
+  | 'showRoomQR'
   | 'showResults'
   | 'sliderView'
   | 'syncQuizFilters'

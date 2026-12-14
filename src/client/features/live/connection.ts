@@ -2,6 +2,7 @@ import type {AppContext} from '../../app/context.js';
 import type {GameSettings} from '../../../shared/types.js';
 import { uid, $, $$, esc } from '../../core/dom.js';
 import { icon } from '../../core/icons.js';
+import { qrSvg } from '../../core/qr.js';
 import { RoomClock } from './clock.js';
 import {readAvatarProfile} from '../avatars/picker.js';
 import { RoomChat } from '../chat/room-chat.js';
@@ -452,5 +453,30 @@ export function createFeaturesLiveConnection(context: AppContext) {
         const code = S.room?.code;
         if (code && /^\d{6}$/.test(code)) return copyRoomText(code, 'Room code', 'Room code copied.');
     }
-    return { hostQuiz, disconnectRoom, connectRoom, openSocket, updateConnection, connectionLabel, send, copyLink, copyRoomCode };
+    function showRoomQR() {
+        const code = S.room?.code;
+        if (!code || !/^\d{6}$/.test(code)) return;
+        const link = roomLink(code);
+        try {
+            modal(
+                'Join quiz',
+                `<div class="room-qr-view">
+                    <div class="room-qr-frame">${qrSvg(link, `QR code to join room ${code}`)}</div>
+                    <div class="room-qr-code">${esc(code)}</div>
+                    <p class="room-qr-link">${esc(link)}</p>
+                </div>`,
+                `<button class="btn" type="button" data-action="copy-room-code">${icon('copy', 15)} Copy code</button>
+                 <button class="btn primary" type="button" data-action="copy-link">${icon('copy', 15)} Copy link</button>`,
+                () => {
+                    const dialog = $('.modal');
+                    dialog?.classList.add('qr-modal');
+                    const cancel = dialog?.querySelector<HTMLButtonElement>('[data-action="close-modal"]');
+                    if (cancel) cancel.textContent = 'Close';
+                }
+            );
+        } catch {
+            return copyRoomCode();
+        }
+    }
+    return { hostQuiz, disconnectRoom, connectRoom, openSocket, updateConnection, connectionLabel, send, copyLink, copyRoomCode, showRoomQR };
 }

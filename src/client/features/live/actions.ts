@@ -112,6 +112,7 @@ export function createFeaturesLiveActions(context: AppContext) {
             'host-quiz': el => hostQuiz(el.dataset.id),
             'copy-link': copyLink,
             'copy-room-code': () => context.copyRoomCode(),
+            'room-qr': () => context.showRoomQR(),
             'reconnect': () => { if (S.room && !S.fatalRoomError) {
                 S.retries = 1;
                 return openSocket();

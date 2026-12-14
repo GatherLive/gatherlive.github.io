@@ -44,6 +44,48 @@
   cursor: pointer;
 }
 .room-copy-code:hover b { color: var(--accent); }
+.qr-modal {
+  max-width: 440px;
+  text-align: center;
+}
+.qr-modal h2 {
+  margin-bottom: 18px;
+}
+.room-qr-view {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+.room-qr-frame {
+  width: min(100%, 280px);
+  padding: 14px;
+  border-radius: 16px;
+  background: #ffffff;
+}
+.room-qr-frame svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.room-qr-code {
+  font-size: clamp(28px, 6vw, 38px);
+  font-weight: 700;
+  letter-spacing: .1em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  color: var(--text);
+}
+.qr-modal .room-qr-link {
+  margin: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  color: var(--muted);
+}
+.qr-modal .modal-actions {
+  justify-content: center;
+}
 .room-nav .room-identity .connection {
   padding: 0;
   padding-inline-start: 8px;

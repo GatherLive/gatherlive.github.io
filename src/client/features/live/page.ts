@@ -36,7 +36,7 @@ export function createFeaturesLivePage(context: AppContext) {
         const study = st?.study || room.study;
         const lobby = st?.phase === 'lobby' && !study;
         const roomLabel = study ? '<span class="room-code-small">Solo play</span>' :
-            `<button class="room-code-small room-copy-code" type="button" data-action="copy-room-code" aria-label="Copy room code ${esc(room.code)}" title="Copy room code"><b>${esc(room.code)}</b></button>`;
+            `<button class="room-code-small room-copy-code" type="button" data-action="room-qr" aria-label="Show QR code for room ${esc(room.code)}" title="Show QR code"><b>${esc(room.code)}</b></button>`;
         const roomStatus = `<div class="room-identity">${roomLabel}<div class="connection ${S.connected ? '' : 'offline'}" role="status" aria-live="polite" aria-atomic="true">${connectionLabel()}</div></div>`;
         const playing = st?.me && st.phase !== 'lobby' && !S.fatalRoomError;
         const lives = playing ? roomLifeStatus(st) : '';
