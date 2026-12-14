@@ -1,0 +1,43 @@
+# Gather
+
+> Gather is a free, open-source platform for live quizzes, elimination games, team play, and private practice. Hosts sign in to create and run quizzes; participants join in any browser with a 6-digit code and a display name without needing an account.
+
+Gather (version 1.10.0, AGPL-3.0) runs with no ads, no analytics trackers, and no data sales. Default limits allow up to 500 participants per room, 100 saved quizzes, 200 uploaded images, and 200 saved detailed reports (higher limits can be requested in Settings › Usage).
+
+## Core features
+
+- **11 question types**: Multiple choice, Multiple answers, True or false, Type an answer, Poll (unscored), Put in order, Number slider, Word cloud (unscored), Open response (unscored), Pin on image (circle or box accepted area), and Information slide (unscored).
+- **Play modes**: Host only (host runs the quiz for others), Group play (host plays alongside participants), and Solo play (private practice with pause and resume within 24 hours).
+- **Scoring and rounds**: Speed + accuracy or accuracy-only scoring, 0 / 1,000 / 2,000 points, 5–300 second timers, 0–30 second question countdowns, question/option shuffling, multiple rounds with rewards, and tie-breakers.
+- **Live games and competition**: Custom avatars (DiceBear, Multiavatar, Boring Avatars), manual or timed answer reveals, up to 12 starting lives with host adjustments and undo/redo, elimination standings, Don’t Repeat Each Other (unique answers with bulk or AI-assisted review), Don’t Say the Same Thing as Me (secret host answer), custom-capacity Teams (individual or shared lives), Just for fun exclusions, and same-room Play again, Add questions, or Host another quiz.
+- **Automation and room tools**: Autoplay scheduling, up to 7-day extended room hosting (for approved hosts), optional two-step verification with a rotating 30-second code, room chat with reactions/replies/mentions, and live announcements with countdown timers (`{20}`) or polls (`{Yes} {No}`).
+- **Quiz authoring and exports**: JSON import/export, Sample quiz, Host quiz and Solo play AI quiz prompts, auto-saved Basic results, saveable Detailed results, and downloadable quiz or individual participant reports in PDF, HTML, CSV, and ZIP.
+
+## How to use Gather
+
+- **For participants (no account needed)**: Open https://gatherlive.github.io/#join, enter the 6-digit room code and a display name (plus the second verification code if enabled), and join the lobby. Reconnecting from the same browser restores your session, score, and submitted answers.
+- **For hosts (free account)**: Sign in or create an account at https://gatherlive.github.io/#host, open **My quizzes › New quiz** (or use **Import quiz**, **Sample quiz**, or the AI prompts), set questions and game settings, save, and click **Host** to generate a 6-digit room code and shareable invite link.
+
+## Website routes
+
+Gather is a client-side single-page app hosted at https://gatherlive.github.io/:
+
+- [Home](https://gatherlive.github.io/): Start page to host or join a quiz
+- [Join a quiz](https://gatherlive.github.io/#join): Enter a 6-digit room code and name
+- [Host dashboard](https://gatherlive.github.io/#host): Sign in, manage saved quizzes, open rooms, and saved results
+- [Built-in User Guide](https://gatherlive.github.io/#settings/guide): Prompts, question formats, and room controls
+- [About Gather](https://gatherlive.github.io/#settings/about): Version history, repository link, contact details, and Blog (`#blog`)
+- [Terms and Conditions](https://gatherlive.github.io/#terms): Acceptable use and host responsibilities
+- [Privacy Policy](https://gatherlive.github.io/#privacy): Data retention and account deletion details
+
+## Documentation and source
+
+- [Gather Web App](https://gatherlive.github.io/): Live quiz application
+- [User Guide (how-to-use.md)](https://github.com/GatherLive/gatherlive.github.io/blob/main/how-to-use.md): Full guide for hosts and participants
+- [Project Reference (gather.md)](https://github.com/GatherLive/gatherlive.github.io/blob/main/gather.md): Feature overview, hosting architecture, and safety summary
+- [GitHub Repository](https://github.com/GatherLive/gatherlive.github.io): Open-source AGPL-3.0 code and issue tracker
+
+## Optional
+
+- [README](https://github.com/GatherLive/gatherlive.github.io/blob/main/README.md): Quick feature summary
+- Data retention summary: Unfinished rooms and paused Solo play expire after up to 24 hours (up to 7 days for extended rooms); finished rooms, room chat, and unsaved results expire 15 minutes after the quiz ends; saved quizzes, images, and reports remain until deleted individually, in Usage, or via Settings › Account deletion.
