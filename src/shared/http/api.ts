@@ -22,14 +22,15 @@ export function publicConfig(env) {
   }
   // A deployment mistake must never turn this anonymous endpoint into a secret leak.
   if (!publishable) throw new HttpError(503, 'Public account settings are unavailable.');
-  return {supabaseUrl: env.SUPABASE_URL, supabaseKey: key};
+  const googleClientId = typeof env.GOOGLE_CLIENT_ID === 'string' && /\.apps\.googleusercontent\.com$/i.test(env.GOOGLE_CLIENT_ID.trim()) ? env.GOOGLE_CLIENT_ID.trim() : '';
+  return {supabaseUrl: env.SUPABASE_URL, supabaseKey: key, ...(googleClientId ? {googleClientId} : {})};
 }
 export function originAllowed(request, env) {
   const origin = request.headers.get('Origin');
   if (!origin) return true;
   const url = new URL(request.url);
   if (origin === url.origin) return true;
-  return (env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).includes(origin);
+  return (env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean).includes(origin);
 }
 export function responseHeaders(request, env, response) {
   if (response.status === 101) return response;
@@ -102,6 +103,80 @@ async function noteHosted(env,rooms,token,ownerId,quizId){
   return hostedAt;
 }
 
+async function exchangeGoogleOAuth(request, env) {
+  const clientId = typeof env.GOOGLE_CLIENT_ID === 'string' && /\.apps\.googleusercontent\.com$/i.test(env.GOOGLE_CLIENT_ID.trim()) ? env.GOOGLE_CLIENT_ID.trim() : '';
+  const clientSecret = typeof env.GOOGLE_CLIENT_SECRET === 'string' ? env.GOOGLE_CLIENT_SECRET.trim() : '';
+  if (!clientId || !clientSecret || /^(?:YOUR_|REPLACE_|EXAMPLE_)/i.test(clientSecret) || !env.SUPABASE_URL || !env.SUPABASE_PUBLISHABLE_KEY) {
+    throw new HttpError(503, 'Google sign-in is not configured on this server.');
+  }
+  const body = await readJson(request, 4096);
+  const code = typeof body?.code === 'string' ? body.code.trim() : '';
+  const codeVerifier = typeof body?.codeVerifier === 'string' ? body.codeVerifier.trim() : '';
+  const nonce = typeof body?.nonce === 'string' ? body.nonce.trim() : '';
+  const redirectRaw = typeof body?.redirectUri === 'string' ? body.redirectUri.trim() : '';
+  if (!code || code.length > 2048 || !/^[A-Za-z0-9._~-]{43,128}$/.test(codeVerifier) || !/^[A-Za-z0-9_-]{32,128}$/.test(nonce) || !redirectRaw || redirectRaw.length > 256) {
+    throw new HttpError(400, 'Invalid Google sign-in request.');
+  }
+  let parsedRedirect: URL;
+  try { parsedRedirect = new URL(redirectRaw); } catch { throw new HttpError(400, 'Invalid redirect address.'); }
+  const localOrigin = parsedRedirect.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(parsedRedirect.hostname);
+  const allowedOrigins = (env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
+  const sameOrigin = parsedRedirect.origin === new URL(request.url).origin;
+  if ((parsedRedirect.protocol !== 'https:' && !localOrigin) || parsedRedirect.pathname !== '/' || parsedRedirect.search || parsedRedirect.hash || parsedRedirect.username || parsedRedirect.password || (!sameOrigin && !allowedOrigins.includes(parsedRedirect.origin))) {
+    throw new HttpError(400, 'Google sign-in redirect is not allowed.');
+  }
+
+  let googleResponse: Response;
+  try {
+    googleResponse = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        code,
+        client_id: clientId,
+        client_secret: clientSecret,
+        redirect_uri: parsedRedirect.href,
+        grant_type: 'authorization_code',
+        code_verifier: codeVerifier,
+      }),
+      signal: AbortSignal.timeout(12_000),
+    });
+  } catch {
+    throw new HttpError(503, 'Google sign-in is temporarily unavailable. Please retry.');
+  }
+  const googleData: any = await googleResponse.json().catch(() => null);
+  if (!googleResponse.ok || typeof googleData?.id_token !== 'string' || !googleData.id_token) {
+    throw new HttpError(401, 'Google sign-in could not be verified. Please try again.');
+  }
+
+  let supaResponse: Response;
+  try {
+    supaResponse = await fetch(`${env.SUPABASE_URL}/auth/v1/token?grant_type=id_token`, {
+      method: 'POST',
+      headers: {
+        apikey: env.SUPABASE_PUBLISHABLE_KEY,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ provider: 'google', id_token: googleData.id_token, nonce }),
+      signal: AbortSignal.timeout(12_000),
+    });
+  } catch {
+    throw new HttpError(503, 'The account service is temporarily unavailable. Please retry.');
+  }
+  const session: any = await supaResponse.json().catch(() => null);
+  if (!supaResponse.ok || typeof session?.access_token !== 'string' || !session.access_token || typeof session?.user?.id !== 'string' || !session.user.id || typeof session?.user?.email !== 'string' || !session.user.email) {
+    throw new HttpError(401, 'Could not complete Google sign-in. Please try again.');
+  }
+  const expires_at = session.expires_at ?? Math.floor(Date.now() / 1000) + Number(session.expires_in || 3600);
+  return json({
+    access_token: session.access_token,
+    refresh_token: session.refresh_token || '',
+    expires_in: session.expires_in,
+    expires_at,
+    user: session.user,
+  });
+}
+
 export async function handleApi(request, env, rooms) {
   try {
     if (!originAllowed(request,env)) throw new HttpError(403,'This website origin is not allowed.');
@@ -110,6 +185,7 @@ export async function handleApi(request, env, rooms) {
     let response;
     if (pathname === '/' && request.method === 'GET') response=json({service:'Gather API',ok:true});
     else if (pathname === '/api/config' && request.method === 'GET') response=json(publicConfig(env));
+    else if (pathname === '/api/auth/google' && request.method === 'POST') response=await exchangeGoogleOAuth(request,env);
     else if (pathname === '/api/health' && request.method === 'GET') response=json({ok:true,service:'gather',mode:env.LOCAL_DEV ? 'local' : 'cloudflare'});
     else if (pathname === '/api/site/announcement' && request.method === 'GET') response=json(await rooms.announcement());
     else if (/^\/api\/account\/(?:usage|images|quizzes|results)(?:\/|$)/.test(pathname)) {

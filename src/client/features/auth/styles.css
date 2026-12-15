@@ -1,0 +1,48 @@
+/* Keep Google sign-in integrated cleanly with Gather's dark auth card. */
+.auth-card:has(#auth-form) {
+  max-width: 400px;
+}
+.auth-card .turnstile-slot {
+  margin: 0;
+}
+.auth-card .turnstile-slot:not(:empty) {
+  margin: 0 0 18px;
+}
+.auth-card .legal-notice {
+  font-size: 11px;
+  line-height: 1.65;
+  text-align: center;
+  margin: 16px 0 0;
+}
+.auth-foot-single {
+  justify-content: center;
+}
+.auth-google {
+  min-height: 44px;
+  border-color: #41413e;
+  background: #1f1f1f;
+  color: var(--text);
+}
+.auth-google:hover:not(:disabled) {
+  background: #2b2b2b;
+  border-color: #575753;
+}
+.auth-google:disabled {
+  opacity: .65;
+  cursor: wait;
+}
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}

@@ -4,7 +4,7 @@ export function createFeaturesLiveMedia(context: AppContext) {
     const S = context.state;
     const refreshAnswerUI = (...args) => context.refreshAnswerUI(...args);
     const modal = (...args) => context.modal(...args);
-    function roomImage(source, classes = '', alt = 'Question image') { const safe = safeImage(source), cached = S.images?.cached(safe); return `<img data-room-image="${esc(safe)}" ${cached ? `src="${esc(cached)}" data-ready="true"` : ''} class="room-image ${cached ? '' : 'loading-image'} ${classes}" alt="${esc(alt)}" decoding="async" fetchpriority="high">`; }
+    function roomImage(source, classes = '', alt = 'Question image') { const safe = safeImage(source), cached = S.images?.cached(safe); return `<img data-room-image="${esc(safe)}" ${cached ? `src="${esc(cached)}" data-ready="true"` : ''} class="room-image ${cached ? '' : 'loading-image'} ${classes}" alt="${esc(alt)}" decoding="async" fetchpriority="high" referrerpolicy="no-referrer">`; }
     function fitChoiceQuestion() {
         const screen = $('.live-choice-screen');
         if (!screen)
@@ -56,7 +56,7 @@ export function createFeaturesLiveMedia(context: AppContext) {
         const image = element.closest('.answer-card')?.querySelector('img[data-ready="true"]');
         if (!image?.src)
             return;
-        modal(image.alt, `<img class="answer-image-expanded" src="${esc(image.src)}" alt="${esc(image.alt)}">`, '<button class="btn primary" data-action="close-modal">Done</button>');
+        modal(image.alt, `<img class="answer-image-expanded" src="${esc(image.src)}" alt="${esc(image.alt)}" referrerpolicy="no-referrer">`, '<button class="btn primary" data-action="close-modal">Done</button>');
         $('.modal').classList.add('image-modal');
     }
     return { roomImage, fitChoiceQuestion, hydrateRoomImages, zoomAnswer };

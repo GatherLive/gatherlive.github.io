@@ -1,6 +1,7 @@
 import type {AppContext} from '../../app/context.js';
-import { $, esc } from '../../core/dom.js';
-import {accountViews, accountViewScope} from '../../core/view-cache.js';
+import { $, esc, patchPanel } from '../../core/dom.js';
+import {accountScope, accountViews, accountViewScope, saveRoomsSnapshot} from '../../core/view-cache.js';
+import {mergeHostedQuizzes} from './filters.js';
 import type {DataRecord} from '../../../shared/types.js';
 import { icon } from '../../core/icons.js';
 export function createFeaturesLibraryRooms(context: AppContext) {
@@ -13,22 +14,24 @@ export function createFeaturesLibraryRooms(context: AppContext) {
     async function loadOpenRooms(update = true, force = update) {
         const scope=accountViewScope(S),key='rooms:'+scope;
         if(!context.activeUser()?.id)return false;
+        const entry=accountViews.read(key);
         try {
             const data = await accountViews.load<DataRecord>(key,()=>backend('/api/rooms',null,'GET',true,{signal:AbortSignal.timeout(12000)}),force?0:undefined);
             if(scope!==accountViewScope(S))return false;
-            if(data?.hosted){S.hostedQuizzes||={};for(const [id,row]of Object.entries(data.hosted as Record<string,{lastHostedAt: number}>))if((row.lastHostedAt||0)>(S.hostedQuizzes[id]?.lastHostedAt||0))S.hostedQuizzes[id]=row;}
+            mergeHostedQuizzes(S,data?.hosted);
             S.openRooms = (Array.isArray(data?.rooms) ? data.rooms : []).filter(isOpenRoom);
             S.roomsError = '';
+            if(entry?.value!==data)saveRoomsSnapshot(accountScope(S),{rooms:S.openRooms,hosted:S.hostedQuizzes});
         }
         catch (error) {
             if(scope!==accountViewScope(S)||error.name==='AbortError')return false;
             if(!accountViews.read(key)){S.openRooms=[];S.roomsError=error.message;}
-            else if(update)toast(error.message,true);
+            else if(update && (force || navigator.onLine !== false))toast(error.message,true);
         }
         if (update && $('#open-rooms'))
-            $('#open-rooms').innerHTML = openRoomCards();
-        if ($('#open-room-count'))
-            $('#open-room-count').textContent = String(S.openRooms.length);
+            patchPanel($('#open-rooms'), openRoomCards());
+        const count = $('#open-room-count');
+        if (count) count.textContent = String(S.openRooms.length);
         return !S.roomsError;
     }
     function isOpenRoom(room) { return room && room.phase !== 'finished' && room.phase !== 'closed' && (!Number.isFinite(room.expires) || room.expires > Date.now()); }

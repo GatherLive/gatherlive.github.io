@@ -1,5 +1,6 @@
 import type {AppContext} from './context.js';
 import { esc } from '../core/dom.js';
+import { consumeOAuthCallback } from '../features/auth/oauth.js';
 export function createAppStartup(context: AppContext) {
     const S = context.state;
     const request = (...args) => context.request(...args);
@@ -34,12 +35,20 @@ export function createAppStartup(context: AppContext) {
             S.config.apiUrl = (S.config.apiUrl || '').replace(/\/$/, '');
             S.config.supabaseUrl = (S.config.supabaseUrl || '').replace(/\/$/, '');
             window.GATHER_CONFIG = { ...S.config };
-            const hash = new URLSearchParams(location.hash.slice(1));
-            if (hash.get('access_token')) {
-                const token = hash.get('access_token'), user = await authRequest('user', null, 'GET', token);
-                saveSession({ access_token: token, refresh_token: hash.get('refresh_token'), expires_at: Math.floor(Date.now() / 1000) + Number(hash.get('expires_in') || 3600), user });
-                const recovery = hash.get('type') === 'recovery';
-                history.replaceState(null, '', `${location.pathname}${location.search}${recovery ? '#reset' : '#dashboard'}`);
+            const callback = await consumeOAuthCallback({
+                authRequest,
+                exchangeGoogle: payload => context.backend('/api/auth/google', payload, 'POST', false),
+            });
+            if (callback.status === 'session') {
+                saveSession(callback.session);
+                S.authMessage = '';
+                S.authError = '';
+                history.replaceState(null, '', `${callback.cleanUrl}${callback.targetHash}`);
+            } else if (callback.status === 'error') {
+                S.authError = callback.message;
+                S.authMessage = '';
+                S.authMode = callback.mode;
+                history.replaceState(null, '', `${callback.cleanUrl}${callback.mode === 'signup' ? '#host/signup' : '#host'}`);
             }
             if (S.session) {
                 if ((S.session.expires_at || 0) * 1000 < Date.now() + 30000) {

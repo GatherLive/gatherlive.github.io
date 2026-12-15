@@ -1,6 +1,7 @@
 import {lifeStandings, resultHasPoints, startingLives} from './lives.js';
 import type {AppContext} from '../../app/context.js';
 import { download, slug, dateLabel, esc, $ } from '../../core/dom.js';
+import { accountScope, saveReportsSnapshot } from '../../core/view-cache.js';
 export function createFeaturesResultsActions(context: AppContext) {
     const S = context.state;
     const csvFor = (...args) => context.csvFor(...args);
@@ -27,7 +28,7 @@ export function createFeaturesResultsActions(context: AppContext) {
             'report-view': async el => { const item = S.reports.find(r => r.id === el.dataset.id); if (item?.isDetailed || item?.isBasic) {
                 location.hash = '#results/saved/' + item.id;
                 return;
-            } const report=await context.loadSavedReport(el.dataset.id); if(location.hash!=='#dashboard')return; const players = report.results?.leaderboard || report.results?.players || (Array.isArray(report.results) ? report.results : []); modal(report.quiz_title || 'Quiz results', `<p>${dateLabel(report.created_at)} · Code ${esc(report.room_code)}</p><div class="report-detail">${report.results?.roundResults?.length ? roundHistory(report.results.roundResults, true, startingLives(report.results)) : startingLives(report.results ?? {}) ? lifeStandings(report.results.overallLeaderboard ?? players, startingLives(report.results), {points: resultHasPoints(report.results)}) : leaderboard(players)}</div>`, `<button class="btn primary" data-action="report-csv" data-id="${report.id}">Download CSV</button>`); },
+            } const report=await context.loadSavedReport(el.dataset.id); if(!/^#(?:dashboard|host)(?:[/?]|$)/.test(location.hash))return; const players = report.results?.leaderboard || report.results?.players || (Array.isArray(report.results) ? report.results : []); modal(report.quiz_title || 'Quiz results', `<p>${dateLabel(report.created_at)} · Code ${esc(report.room_code)}</p><div class="report-detail">${report.results?.roundResults?.length ? roundHistory(report.results.roundResults, true, startingLives(report.results)) : startingLives(report.results ?? {}) ? lifeStandings(report.results.overallLeaderboard ?? players, startingLives(report.results), {points: resultHasPoints(report.results)}) : leaderboard(players)}</div>`, `<button class="btn primary" data-action="report-csv" data-id="${esc(report.id)}">Download CSV</button>`); },
             'delete-report': el => {
                 const report = S.reports.find(item => item.id === el.dataset.id);
                 if (!report)
@@ -42,10 +43,12 @@ export function createFeaturesResultsActions(context: AppContext) {
                 if (activeUser()?.id !== owner)
                     return;
                 S.reports = S.reports.filter(item => item.id !== id); S.reportTotal=Math.max(0,(S.reportTotal||1)-1);
+                saveReportsSnapshot(accountScope(S), { reports: S.reports, total: S.reportTotal ?? S.reports.length, page: S.reportPage || 0 });
                 if ($('[data-action="confirm-delete-report"]')?.dataset.id === id)
                     closeModal();
-                if (location.hash === '#dashboard') {
-                    await context.loadSavedReports(S.reportPage||0);
+                if (/^#(?:dashboard|host)(?:[/?]|$)/.test(location.hash)) {
+                    renderDashboard();
+                    await context.loadSavedReports(S.reportPage || 0, true, true);
                     $('[data-action="dashboard-tab"][data-tab="reports"]')?.focus({ preventScroll: true });
                 }
                 toast('Saved results deleted.');

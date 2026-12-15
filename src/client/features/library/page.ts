@@ -1,10 +1,21 @@
 import type {AppContext} from '../../app/context.js';
-import { $, esc, dateLabel } from '../../core/dom.js';
-import {accountScope, accountViews, accountViewScope, readQuizSnapshot, saveQuizSnapshot} from '../../core/view-cache.js';
+import { $, esc, dateLabel, patchPanel } from '../../core/dom.js';
+import {
+    accountScope,
+    accountViews,
+    accountViewScope,
+    readDashboardTab,
+    readQuizSnapshot,
+    readReportsSnapshot,
+    readRoomsSnapshot,
+    saveDashboardTab,
+    saveQuizSnapshot,
+    saveReportsSnapshot,
+} from '../../core/view-cache.js';
 import {delayedProgress} from '../../core/pending-view.js';
 import {quizMetadata, type QuizSummary} from './metadata.js';
 import type {DataRecord} from '../../../shared/types.js';
-import {visibleQuizzes,hostedAt} from './filters.js';
+import {visibleQuizzes,hostedAt,mergeHostedQuizzes} from './filters.js';
 import {libraryControls,libraryFooter,libraryTagControl} from './controls.js';
 import { quizTags } from '../../core/tags.js';
 import { icon } from '../../core/icons.js';
@@ -15,21 +26,49 @@ export function createFeaturesLibraryPage(context: AppContext) {
     const shell = (...args) => context.shell(...args);
     const isOpenRoom = (...args) => context.isOpenRoom(...args);
     const openRoomCards = (...args) => context.openRoomCards(...args);
-    let quizScope = '', reportRequest = 0, storedQuizScope = '';
+    let quizScope = '', reportRequest = 0, storedScope = '';
     const active = () => /^#(?:dashboard|host)(?:[/?]|$)/.test(location.hash);
     const reportsKey = (scope: string, page: number) => 'reports:'+scope+':'+page;
-    async function dashboard(force = false) {
-        const owner=context.activeUser()?.id,scope=accountViewScope(S),version=context.routeVersion,tab=S.dashboardTab;
-        if(!owner)return;
-        const stillHere=()=>active()&&scope===accountViewScope(S)&&version===context.routeVersion&&S.dashboardTab===tab;
-        if(tab==='quizzes'&&storedQuizScope!==scope){
-            storedQuizScope=scope;
-            const snapshot=readQuizSnapshot<QuizSummary[]>(accountScope(S));
-            if(snapshot&&!accountViews.read('quizzes:'+scope)){
-                const value=quizMetadata(snapshot.value);
-                accountViews.seed('quizzes:'+scope,{...snapshot,value});
-            }
+    /** Seed dashboard tab, quizzes, open rooms and saved reports once per account view from persisted snapshots. */
+    function hydrateSnapshots(scope: string, rawScope: string) {
+        if (storedScope === scope) return;
+        storedScope = scope;
+        const savedTab = readDashboardTab(rawScope);
+        if (savedTab) {
+            S.dashboardTab = savedTab.tab;
+            S.reportPage = savedTab.reportPage;
         }
+        const quizSnap = readQuizSnapshot<QuizSummary[]>(rawScope);
+        if (quizSnap && !accountViews.read('quizzes:' + scope)) {
+            accountViews.seed('quizzes:' + scope, { ...quizSnap, stale: true, value: quizMetadata(quizSnap.value) });
+        }
+        const quizEntry = accountViews.read<QuizSummary[]>('quizzes:' + scope);
+        if (quizEntry && !S.quizzes.length) {
+            S.quizzes = quizEntry.value.slice();
+            quizScope = scope;
+        }
+        const roomsSnap = readRoomsSnapshot(rawScope);
+        if (roomsSnap && !accountViews.read('rooms:' + scope)) {
+            accountViews.seed('rooms:' + scope, { ...roomsSnap, stale: true });
+            mergeHostedQuizzes(S, roomsSnap.value.hosted);
+            S.openRooms = (Array.isArray(roomsSnap.value.rooms) ? roomsSnap.value.rooms : []).filter(isOpenRoom);
+        }
+        const reportsSnap = readReportsSnapshot(rawScope);
+        if (reportsSnap && !accountViews.read(reportsKey(scope, reportsSnap.value.page || 0))) {
+            accountViews.seed(reportsKey(scope, reportsSnap.value.page || 0), { ...reportsSnap, stale: true });
+        }
+        const activeReports = accountViews.read<DataRecord>(reportsKey(scope, S.reportPage || 0)) || reportsSnap;
+        if (activeReports && !S.reports.length) {
+            if ((activeReports.value.page || 0) === (S.reportPage || 0)) applyReports(activeReports.value);
+            else S.reportTotal ??= activeReports.value.total ?? null;
+        }
+    }
+    async function dashboard(force = false) {
+        const owner=context.activeUser()?.id,scope=accountViewScope(S),rawScope=accountScope(S),version=context.routeVersion;
+        if(!owner)return;
+        hydrateSnapshots(scope,rawScope);
+        const tab=S.dashboardTab;
+        const stillHere=()=>active()&&scope===accountViewScope(S)&&version===context.routeVersion&&S.dashboardTab===tab;
         let cached = false;
         if(tab==='quizzes'){
             const entry=accountViews.read<QuizSummary[]>('quizzes:'+scope);
@@ -45,10 +84,10 @@ export function createFeaturesLibraryPage(context: AppContext) {
         try {
             if(tab==='quizzes')await refreshQuizzes(force===true);
             else if(tab==='rooms'){
-                const ok=await loadOpenRooms(false,force===true);
+                const ok=await loadOpenRooms(true,force===true);
                 if(!ok&&!cached)throw new Error('Could not load open rooms.');
-            }else if(tab==='reports')await loadSavedReports(S.reportPage||0,false,force===true);
-            if(stillHere()&&(tab!=='quizzes'||!cached&&$('#library-loading')))renderDashboard();
+            }else if(tab==='reports')await loadSavedReports(S.reportPage||0,true,force===true);
+            if(stillHere()&&$('#library-loading'))renderDashboard();
         } catch (error) {
             if(!stillHere()||error.name==='AbortError')return;
             if(cached){
@@ -66,8 +105,8 @@ export function createFeaturesLibraryPage(context: AppContext) {
         const body = status==='pending'?'<div id="library-loading" class="loading-section" role="status"></div>'
             : status==='error'?`<div class="error-note" role="status">${esc(error)}</div><button class="btn" data-action="reload-dashboard">Try again</button>`
             : S.dashboardTab==='quizzes'?`${libraryControls(S,tags)}<div id="quiz-list">${quizCards()}</div>${libraryFooter()}`
-            : S.dashboardTab==='rooms'?`<div id="open-rooms">${openRoomCards()}</div>`:reportList();
-        shell(`<main class="page library-page"><div class="page-head"><div><h1>${S.dashboardTab === 'rooms' ? 'Open rooms' : S.dashboardTab === 'reports' ? 'Results' : 'My quizzes'}</h1></div><button class="btn primary" data-action="new-quiz">${icon('plus', 16)} New quiz</button></div><div class="tabs dashboard-tabs"><button class="tab ${S.dashboardTab === 'quizzes' ? 'active' : ''}" data-action="dashboard-tab" data-tab="quizzes">My quizzes <span class="muted" id="quiz-list-count">${status==='pending'&&S.dashboardTab==='quizzes'?'':S.quizzes.length}</span></button><button class="tab ${S.dashboardTab === 'rooms' ? 'active' : ''}" data-action="dashboard-tab" data-tab="rooms">Open rooms <span class="muted" id="open-room-count">${S.openRooms.filter(isOpenRoom).length}</span></button><button class="tab ${S.dashboardTab === 'reports' ? 'active' : ''}" data-action="dashboard-tab" data-tab="reports">Results <span class="muted">${S.reportTotal??S.reports.length}</span></button></div>${body}</main>`);
+            : S.dashboardTab==='rooms'?`<div id="open-rooms">${openRoomCards()}</div>`:`<div id="saved-reports">${reportList()}</div>`;
+        shell(`<main class="page library-page"><div class="page-head"><div><h1>${S.dashboardTab === 'rooms' ? 'Open rooms' : S.dashboardTab === 'reports' ? 'Results' : 'My quizzes'}</h1></div><button class="btn primary" data-action="new-quiz">${icon('plus', 16)} New quiz</button></div><div class="tabs dashboard-tabs"><button class="tab ${S.dashboardTab === 'quizzes' ? 'active' : ''}" data-action="dashboard-tab" data-tab="quizzes">My quizzes <span class="muted" id="quiz-list-count">${status==='pending'&&S.dashboardTab==='quizzes'?'':S.quizzes.length}</span></button><button class="tab ${S.dashboardTab === 'rooms' ? 'active' : ''}" data-action="dashboard-tab" data-tab="rooms">Open rooms <span class="muted" id="open-room-count">${S.openRooms.filter(isOpenRoom).length}</span></button><button class="tab ${S.dashboardTab === 'reports' ? 'active' : ''}" data-action="dashboard-tab" data-tab="reports">Results <span class="muted" id="report-list-count">${S.reportTotal??S.reports.length}</span></button></div>${body}</main>`);
     }
     function quizCards() {
         const quizzes=visibleQuizzes(S.quizzes,{tag:S.filter,search:S.search,sort:S.quizSort,status:S.quizHostFilter,history:S.hostedQuizzes});
@@ -82,16 +121,27 @@ export function createFeaturesLibraryPage(context: AppContext) {
     function reportList() {
         if (!S.reports.length)
             return `<div class="empty"><div class="empty-icon">${icon('trophy', 27)}</div><h2>No results yet</h2></div>`;
-        return `<div class="table-wrap"><table class="report-table" role="table"><caption class="sr-only">Saved quiz results</caption><thead role="rowgroup"><tr role="row"><th id="saved-report-quiz" scope="col" role="columnheader">Quiz</th><th id="saved-report-date" scope="col" role="columnheader">Date</th><th id="saved-report-players" scope="col" role="columnheader">Participants</th><th id="saved-report-actions" scope="col" role="columnheader">Results</th></tr></thead><tbody role="rowgroup">${S.reports.map(r => `<tr role="row"><td role="cell" headers="saved-report-quiz">${esc(r.quiz_title || 'Untitled quiz')}<span class="report-mobile-meta">${dateLabel(r.created_at)} · ${r.participantCount??'—'} participants</span></td><td role="cell" headers="saved-report-date">${dateLabel(r.created_at)}</td><td role="cell" headers="saved-report-players">${r.participantCount??'—'}</td><td role="cell" headers="saved-report-actions"><div class="report-row-actions"><span class="report-kind">${r.isDetailed ? 'Detailed' : r.isBasic ? 'Basic' : 'Summary'}</span><button class="quiet-button" data-action="report-view" data-id="${esc(r.id)}" aria-label="View ${esc(r.quiz_title)} results">View ${icon('arrow', 13)}</button><button class="icon-btn" data-action="report-csv" data-id="${esc(r.id)}" title="Download CSV" aria-label="Download ${esc(r.quiz_title)} CSV">${icon('download', 15)}</button><button class="icon-btn report-delete" data-action="delete-report" data-id="${esc(r.id)}" title="Delete saved results" aria-label="Delete ${esc(r.quiz_title || 'quiz')} results">${icon('trash', 15)}</button></div></td></tr>`).join('')}</tbody></table></div>${(S.reportTotal||0)>25?`<div class="saved-results-pager"><span>${(S.reportPage||0)*25+1}–${Math.min(((S.reportPage||0)+1)*25,S.reportTotal)} of ${S.reportTotal}</span><button class="btn small" data-action="saved-reports-page" data-page="${(S.reportPage||0)-1}" ${!S.reportPage?'disabled':''}>Previous</button><button class="btn small" data-action="saved-reports-page" data-page="${(S.reportPage||0)+1}" ${((S.reportPage||0)+1)*25>=S.reportTotal?'disabled':''}>Next</button></div>`:''}`;
+        return `<div class="table-wrap"><table class="report-table" role="table"><caption class="sr-only">Saved quiz results</caption><thead role="rowgroup"><tr role="row"><th id="saved-report-quiz" scope="col" role="columnheader">Quiz</th><th id="saved-report-date" scope="col" role="columnheader">Date</th><th id="saved-report-players" scope="col" role="columnheader">Participants</th><th id="saved-report-actions" scope="col" role="columnheader">Results</th></tr></thead><tbody role="rowgroup">${S.reports.map(r => `<tr role="row"><td role="cell" headers="saved-report-quiz">${esc(r.quiz_title || 'Untitled quiz')}<span class="report-mobile-meta">${dateLabel(r.created_at)} · ${esc(r.participantCount??'—')} participants</span></td><td role="cell" headers="saved-report-date">${dateLabel(r.created_at)}</td><td role="cell" headers="saved-report-players">${esc(r.participantCount??'—')}</td><td role="cell" headers="saved-report-actions"><div class="report-row-actions"><span class="report-kind">${r.isDetailed ? 'Detailed' : r.isBasic ? 'Basic' : 'Summary'}</span><button class="quiet-button" data-action="report-view" data-id="${esc(r.id)}" aria-label="View ${esc(r.quiz_title)} results">View ${icon('arrow', 13)}</button><button class="icon-btn" data-action="report-csv" data-id="${esc(r.id)}" title="Download CSV" aria-label="Download ${esc(r.quiz_title)} CSV">${icon('download', 15)}</button><button class="icon-btn report-delete" data-action="delete-report" data-id="${esc(r.id)}" title="Delete saved results" aria-label="Delete ${esc(r.quiz_title || 'quiz')} results">${icon('trash', 15)}</button></div></td></tr>`).join('')}</tbody></table></div>${(S.reportTotal||0)>25?`<div class="saved-results-pager"><span>${(S.reportPage||0)*25+1}–${Math.min(((S.reportPage||0)+1)*25,S.reportTotal)} of ${S.reportTotal}</span><button class="btn small" data-action="saved-reports-page" data-page="${(S.reportPage||0)-1}" ${!S.reportPage?'disabled':''}>Previous</button><button class="btn small" data-action="saved-reports-page" data-page="${(S.reportPage||0)+1}" ${((S.reportPage||0)+1)*25>=S.reportTotal?'disabled':''}>Next</button></div>`:''}`;
     }
     async function loadSavedReports(page=0,render=true,force=false){
-        const scope=accountViewScope(S),version=context.routeVersion,id=++reportRequest;
-        const data=await accountViews.load<DataRecord>(reportsKey(scope,page),
+        const scope=accountViewScope(S),version=context.routeVersion,id=++reportRequest,key=reportsKey(scope,page);
+        const entry=accountViews.read<DataRecord>(key);
+        const data=await accountViews.load<DataRecord>(key,
             ()=>context.backend('/api/account/results?page='+Math.max(0,page),null,'GET',true,{signal:AbortSignal.timeout(12000)}),force?0:undefined);
         if(scope!==accountViewScope(S)||version!==context.routeVersion||id!==reportRequest||S.dashboardTab!=='reports')return;
-        if(page>0&&!data.reports.length&&data.total)return loadSavedReports(Math.ceil(data.total/data.pageSize)-1,render,force);
+        if(page>0&&!data.reports.length)return loadSavedReports(data.total?Math.ceil(data.total/data.pageSize)-1:0,render,force);
         applyReports(data);
-        if(render&&active())renderDashboard();
+        if(entry?.value!==data||readReportsSnapshot(accountScope(S))?.value?.page!==data.page){
+            saveReportsSnapshot(accountScope(S),{reports:data.reports,total:data.total,page:data.page,pageSize:data.pageSize});
+        }
+        if(S.dashboardTab==='reports')saveDashboardTab(accountScope(S),S.dashboardTab,data.page);
+        if(render&&active()){
+            const list=$('#saved-reports'), count=$('#report-list-count');
+            if(list){
+                patchPanel(list,reportList());
+                if(count)count.textContent=String(S.reportTotal??S.reports.length);
+            }else renderDashboard();
+        }
     }
     function applyReports(data: DataRecord){
         S.hostedQuizzes||={};for(const row of data.reports)if(row.quiz_id){const previous=S.hostedQuizzes[row.quiz_id]?.lastHostedAt||0,at=Date.parse(row.created_at)||0;if(at>previous)S.hostedQuizzes[row.quiz_id]={lastHostedAt:at};}
@@ -130,14 +180,7 @@ export function createFeaturesLibraryPage(context: AppContext) {
         if(!list){renderDashboard();return;}
         const oldTags=tags?.innerHTML, nextTags=libraryTagControl(S,tagsForList());
         if(tags&&oldTags!==nextTags&&document.activeElement?.id!=='quiz-tag-filter')tags.innerHTML=nextTags;
-        const cards=quizCards();
-        if(list.innerHTML!==cards){
-            const focus=list.contains(document.activeElement)?document.activeElement as HTMLElement:null;
-            list.innerHTML=cards;
-            if(focus)[...list.querySelectorAll<HTMLElement>('[data-id],a')].find(el=>focus.dataset.id
-                ?el.dataset.id===focus.dataset.id&&el.dataset.action===focus.dataset.action
-                :el.getAttribute('href')===focus.getAttribute('href'))?.focus({preventScroll:true});
-        }
+        patchPanel(list,quizCards());
         if(count)count.textContent=String(quizzes.length);
         context.syncQuizFilters();
     }

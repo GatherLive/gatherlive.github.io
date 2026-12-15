@@ -1,4 +1,10 @@
 export const RELEASES=[
+ {version:'1.10.5',date:'2026-12-15',title:'Google sign-in, room QR codes, and faster reloads',changes:[
+   'Sign in or create an account with Google, and set a password anytime in Account settings.',
+   'Keep your My quizzes, Open rooms, or Results tab across page refreshes with instant loading and background updates.',
+   'Click any room code to display a scannable QR code popup for faster participant joining.',
+   'Restored the startup loading screen while keeping static overview details accessible without JavaScript.'
+ ]},
  {version:'1.10.0',date:'2026-12-02',title:'Faster browsing and room controls',changes:[
    'Open recent quiz lists right away and refresh them in the background.',
    'Post room polls and announce a start date and time.',

@@ -4,6 +4,7 @@ import { $, uid } from '../../core/dom.js';
 import {optimizeQuizImage} from '../media/optimize.js';
 import {QuizHistory} from './history.js';
 import {VIEW_FRESH_MS, accountViews, accountViewScope} from '../../core/view-cache.js';
+import {quizMetadata} from '../library/metadata.js';
 import type {DataRecord, Quiz} from '../../../shared/types.js';
 export function createFeaturesEditorData(context: AppContext) {
     const S = context.state;
@@ -111,11 +112,13 @@ export function createFeaturesEditorData(context: AppContext) {
                 history.markSaved(savedDraft, submitted);
                 S.dirty = history.dirty;
             }
+            const [summary] = quizMetadata([saved]);
+            const entryValue = summary || saved;
             const idx = S.quizzes.findIndex(q => q.id === saved.id);
             if (idx >= 0)
-                S.quizzes[idx] = saved;
+                S.quizzes[idx] = entryValue;
             else
-                S.quizzes.unshift(saved);
+                S.quizzes.unshift(entryValue);
             if (!silent)
                 toast('Quiz saved.');
             return saved;

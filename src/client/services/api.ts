@@ -1,5 +1,5 @@
 import type {AppContext} from '../app/context.js';
-import {accountViews, clearQuizSnapshot} from '../core/view-cache.js';
+import {accountViews, clearQuizSnapshot, clearReportsSnapshot, markSnapshotStale} from '../core/view-cache.js';
 export function createServicesApi(context: AppContext) {
     const S = context.state;
     const getToken = (...args) => context.getToken(...args);
@@ -34,7 +34,8 @@ export function createServicesApi(context: AppContext) {
         const result = await request(`${S.config.supabaseUrl}/rest/v1/${path}`, { ...options, headers: { apikey: S.config.supabaseKey, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Prefer: 'return=representation', ...options.headers }, ...(options.body && typeof options.body !== 'string' ? { body: JSON.stringify(options.body) } : {}) });
         if (options.method && options.method !== 'GET' && path.startsWith('giveaway_reports')) {
             accountViews.invalidate('report:');
-            accountViews.invalidate('reports:');
+            accountViews.markStale('reports:');
+            markSnapshotStale('reports');
             accountViews.invalidate('usage:');
         }
         return result;
@@ -44,15 +45,21 @@ export function createServicesApi(context: AppContext) {
         if (method !== 'GET') {
             const bulk = path === '/api/account/usage/delete' ? body?.resource : '';
             if (path.startsWith('/api/account/quizzes') || bulk === 'quizzes' || bulk === 'images') {
-                accountViews.invalidate('quizzes:');
+                accountViews.markStale('quizzes:');
+                markSnapshotStale('quizzes');
                 accountViews.invalidate('quiz:');
-                clearQuizSnapshot();
+                if (bulk === 'quizzes') clearQuizSnapshot();
             }
             if (/^\/api\/rooms\/\d{6}\/report$/.test(path) || /\/(?:replay|quiz)$/.test(path) || bulk === 'results' || bulk === 'images') {
                 accountViews.invalidate('report:');
-                accountViews.invalidate('reports:');
+                accountViews.markStale('reports:');
+                markSnapshotStale('reports');
+                if (bulk === 'results') clearReportsSnapshot();
             }
-            if (path === '/api/rooms' || /^\/api\/rooms\/\d{6}(?:\/(?:schedule|replay|quiz))?$/.test(path)) accountViews.invalidate('rooms:');
+            if (path === '/api/rooms' || /^\/api\/rooms\/\d{6}(?:\/(?:schedule|replay|quiz))?$/.test(path)) {
+                accountViews.markStale('rooms:');
+                markSnapshotStale('rooms');
+            }
             if (path.startsWith('/api/account/') || /\/report$/.test(path)) accountViews.invalidate('usage:');
         }
         return result;

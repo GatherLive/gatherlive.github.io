@@ -4,6 +4,14 @@ export const QUIZ_SORTS=[['updated','Recently edited'],['newest','Newest first']
 export const HOST_FILTERS=[['all','All quizzes'],['hosted','Hosted'],['new','Not hosted yet']];
 export const hasQuizFilters=state=>!!(state.filter||(state.quizHostFilter&&state.quizHostFilter!=='all')||(state.quizSort&&state.quizSort!=='updated'));
 export function hostedAt(quiz,history={}){return Math.max(Number(history[quiz.id]?.lastHostedAt)||0,Date.parse(quiz.last_hosted_at||'')||0);}
+/** Merge newer hosted timestamps into in-memory state. */
+export function mergeHostedQuizzes(state, hosted?: Record<string, { lastHostedAt: number }>) {
+ if (!hosted) return;
+ state.hostedQuizzes ||= {};
+ for (const [id, row] of Object.entries(hosted)) {
+  if ((row.lastHostedAt || 0) > (state.hostedQuizzes[id]?.lastHostedAt || 0)) state.hostedQuizzes[id] = row;
+ }
+}
 export function visibleQuizzes(quizzes,{tag='',search='',sort='updated',status='all',history={}}={}){
  const key=value=>String(value).normalize('NFKC').toLocaleLowerCase(),query=key(search).trim();
  return quizzes.filter(quiz=>(!tag||quizTags(quiz).some(value=>key(value)===key(tag)))&&(!query||key([quiz.title,quiz.description,...quizTags(quiz)].join(' ')).includes(query))&&(status==='all'||(status==='hosted')===!!hostedAt(quiz,history))).sort((a,b)=>{

@@ -154,9 +154,14 @@ export interface ChatMessage {
 export interface ChatTypingEvent { type: 'chat_typing'; senderId: string; senderName?: string; remainingMs: number }
 export interface ChatMetadata extends ChatSettings { unlocked: boolean; open: boolean; revision: number; typingIndicators?: boolean }
 export interface UsageLimits { images: number; quizzes: number; results: number; participants: number }
-export interface AccountUser { id: string; email?: string }
+export interface AccountUser {
+  id: string;
+  email?: string;
+  app_metadata?: { provider?: string; providers?: string[] };
+  identities?: Array<{ provider?: string }>;
+}
 export interface AccountSession { access_token: string; refresh_token: string; expires_at?: number; user: AccountUser }
-export interface PublicConfig { apiUrl?: string; supabaseUrl?: string; supabaseKey?: string; turnstileSiteKey?: string }
+export interface PublicConfig { apiUrl?: string; supabaseUrl?: string; supabaseKey?: string; turnstileSiteKey?: string; googleClientId?: string }
 export interface ChatApplicationStatus { status: string; createdAt: number; updatedAt: number; retryAt?: number }
 export interface ChatAccessState { unlocked: boolean; application: ChatApplicationStatus | null }
 export type RpcResult<T extends object> = ({ok: true} & T) | {ok: false; status: number; message: string};

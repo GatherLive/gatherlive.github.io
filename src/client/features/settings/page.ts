@@ -1,6 +1,6 @@
 import type {AppContext} from '../../app/context.js';
 import {$,esc} from '../../core/dom.js';
-import {accountViews, accountViewScope} from '../../core/view-cache.js';
+import {accountScope, accountViews, accountViewScope, clearQuizSnapshot, clearReportsSnapshot, saveDashboardTab} from '../../core/view-cache.js';
 import {delayedProgress} from '../../core/pending-view.js';
 import type {DataRecord} from '../../../shared/types.js';
 import {icon} from '../../core/icons.js';
@@ -82,8 +82,8 @@ export function createFeaturesSettings(context: AppContext){
     before=result.before;removed+=result.deleted;button.dataset.before=before;button.dataset.removed=String(removed);if($('#usage-delete-status'))$('#usage-delete-status').textContent=`${removed.toLocaleString()} deleted…`;
     if(result.done){
      S.cancelUsageDelete=null;
-     if(resource==='quizzes'){if(S.draft?.created_at||S.quizzes.some(quiz=>quiz.id===S.draft?.id)){S.draft=null;S.dirty=false;}S.quizzes=[];}
-     if(resource==='results'){S.reports=S.reports.filter(report=>!report.isDetailed&&!(report.results?.questions&&report.results?.players));S.reportTotal=null;S.reportPage=0;}
+     if(resource==='quizzes'){if(S.draft?.created_at||S.quizzes.some(quiz=>quiz.id===S.draft?.id)){S.draft=null;S.dirty=false;}S.quizzes=[];clearQuizSnapshot();}
+     if(resource==='results'){S.reports=S.reports.filter(report=>!report.isDetailed&&!(report.results?.questions&&report.results?.players));S.reportTotal=null;S.reportPage=0;clearReportsSnapshot();saveDashboardTab(accountScope(S),S.dashboardTab,0);}
      context.closeModal();imagePage=0;await refreshUsage();context.toast(`${removed.toLocaleString()} ${DELETE_RESOURCES[resource].noun} deleted.`);return;
     }
     if(!result.deleted)throw new Error('Deletion stopped. Refresh Usage to see what remains.');

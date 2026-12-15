@@ -36,3 +36,26 @@ export function download(name, content, type = 'application/json') {
 }
 export function slug(title) { return title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'gather-quiz'; }
 export function dateLabel(value) { return new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); }
+/** Replace container markup when changed while preserving focus on matching action or link controls. */
+export function patchPanel(container: HTMLElement | null, html: string) {
+    if (!container || container.innerHTML === html) return false;
+    const active = container.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
+    const focusKey = active ? {
+        action: active.dataset.action,
+        id: active.dataset.id,
+        code: active.dataset.code,
+        page: active.dataset.page,
+        href: active.getAttribute('href'),
+    } : null;
+    container.innerHTML = html;
+    if (focusKey) {
+        [...container.querySelectorAll<HTMLElement>('button[data-action],a[href]')].find(el =>
+            focusKey.id ? el.dataset.id === focusKey.id && el.dataset.action === focusKey.action
+                : focusKey.code ? el.dataset.code === focusKey.code && el.dataset.action === focusKey.action
+                    : focusKey.page ? el.dataset.page === focusKey.page && el.dataset.action === focusKey.action
+                        : focusKey.action ? el.dataset.action === focusKey.action
+                            : el.getAttribute('href') === focusKey.href
+        )?.focus({ preventScroll: true });
+    }
+    return true;
+}

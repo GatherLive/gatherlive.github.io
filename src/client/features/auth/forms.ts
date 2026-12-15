@@ -15,6 +15,7 @@ export function createFeaturesAuthForms(context: AppContext) {
         const email = String(fields.get('email') ?? '').trim();
         const password = String(fields.get('password') ?? '');
         form.dataset.submitting = 'true';
+        S.authError = '';
         button.disabled = true;
         button.innerHTML = '<span class="spinner" aria-hidden="true"></span> Loading…';
         errorTarget.replaceChildren();

@@ -84,6 +84,7 @@
   </script>
   <link rel="preload" href="./fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="./styles.css">
+  <style>@media(scripting:enabled){.static-home{display:none}}@media(scripting:none){.boot{display:none}}</style>
   <link rel="modulepreload" href="./features/media/images.js">
   <link rel="modulepreload" href="./features/chat/room-chat.js">
   <link rel="modulepreload" href="./features/live/clock.js">
@@ -93,19 +94,21 @@
 </head>
 <body>
   <div id="app">
-    <div class="shell"><nav class="site-nav"><a class="brand" href="#" aria-label="Gather home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>gather</a><div class="nav-right" aria-label="Account navigation"></div></nav></div>
-    <aside class="site-news" data-site-news aria-label="Site news" hidden></aside>
-    <div class="shell"><main class="home"><div class="home-content"><h1>Live quizzes<span>.</span></h1><div class="home-actions"><a href="#host" class="action-card primary"><div class="action-icon"><svg width="36" height="36" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h261q20 0 30 12.5t10 27.5q0 15-10.5 27.5T460-760H200v560h560v-261q0-20 12.5-30t27.5-10q15 0 27.5 10t12.5 30v261q0 33-23.5 56.5T760-120H200Zm280-360Zm-120 80v-97q0-16 6-30.5t17-25.5l344-344q12-12 27-18t30-6q16 0 30.5 6t26.5 18l56 57q11 12 17 26.5t6 29.5q0 15-5.5 29.5T897-728L553-384q-11 11-25.5 17.5T497-360h-97q-17 0-28.5-11.5T360-400Zm481-384-56-56 56 56ZM440-440h56l232-232-28-28-29-28-231 231v57Zm260-260-29-28 29 28 28 28-28-28Z"/></svg></div><span class="arrow">↗</span><h2>Host quiz</h2></a><a href="#join" class="action-card"><div class="action-icon" style="color:var(--green)"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M16 3a4 4 0 0 1 0 8M22 21v-2a4 4 0 0 0-3-3.87M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z"/></svg></div><span class="arrow">↗</span><h2>Join quiz</h2></a></div></div></main></div>
-    <section class="shell page" aria-label="About Gather">
-      <div class="settings-group">
-        <h2>About Gather</h2>
-        <p>Gather is a free, open-source (AGPL-3.0) platform for live quizzes, elimination games, team play, and private practice, with no ads, analytics trackers, or data sales.</p>
-        <ul>
-          <li><strong>Join a quiz:</strong> Participants join in any browser with a 6-digit room code and a display name—no account required.</li>
-          <li><strong>Create and host:</strong> Hosts sign in to build quizzes with 11 question types (multiple choice, multiple answers, true or false, type an answer, poll, put in order, number slider, word cloud, open response, pin on image, and information slide), rounds, timers, and JSON/AI prompt import.</li>
-          <li><strong>Live game and room tools:</strong> Play Host only, Group play, or Solo play with custom avatars, up to 12 starting lives, Don’t Repeat Each Other, Don’t Say the Same Thing as Me, Teams, Autoplay, room chat, live announcements, and PDF, HTML, CSV, and ZIP result exports.</li>
-        </ul>
-        <p>JavaScript is required to run interactive quizzes and live rooms. See <a href="./llms.txt">llms.txt</a>, the <a href="https://github.com/GatherLive/gatherlive.github.io/blob/main/how-to-use.md">User Guide</a>, or the <a href="https://github.com/GatherLive/gatherlive.github.io">GitHub repository</a>.</p>
+    <div class="boot" role="status" aria-label="Loading"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="boot-status"></span></div>
+    <section class="static-home" aria-label="Gather overview">
+      <div class="shell"><nav class="site-nav"><a class="brand" href="#" aria-label="Gather home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>gather</a><div class="nav-right" aria-label="Account navigation"></div></nav></div>
+      <div class="shell"><main class="home"><div class="home-content"><h1>Live quizzes<span>.</span></h1><div class="home-actions"><a href="#host" class="action-card primary"><div class="action-icon"><svg width="36" height="36" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h261q20 0 30 12.5t10 27.5q0 15-10.5 27.5T460-760H200v560h560v-261q0-20 12.5-30t27.5-10q15 0 27.5 10t12.5 30v261q0 33-23.5 56.5T760-120H200Zm280-360Zm-120 80v-97q0-16 6-30.5t17-25.5l344-344q12-12 27-18t30-6q16 0 30.5 6t26.5 18l56 57q11 12 17 26.5t6 29.5q0 15-5.5 29.5T897-728L553-384q-11 11-25.5 17.5T497-360h-97q-17 0-28.5-11.5T360-400Zm481-384-56-56 56 56ZM440-440h56l232-232-28-28-29-28-231 231v57Zm260-260-29-28 29 28 28 28-28-28Z"/></svg></div><span class="arrow">↗</span><h2>Host quiz</h2></a><a href="#join" class="action-card"><div class="action-icon" style="color:var(--green)"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M16 3a4 4 0 0 1 0 8M22 21v-2a4 4 0 0 0-3-3.87M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z"/></svg></div><span class="arrow">↗</span><h2>Join quiz</h2></a></div></div></main></div>
+      <div class="shell page">
+        <div class="settings-group">
+          <h2>About Gather</h2>
+          <p>Gather is a free, open-source (AGPL-3.0) platform for live quizzes, elimination games, team play, and private practice, with no ads, analytics trackers, or data sales.</p>
+          <ul>
+            <li><strong>Join a quiz:</strong> Participants join in any browser with a 6-digit room code and a display name—no account required.</li>
+            <li><strong>Create and host:</strong> Hosts sign in to build quizzes with 11 question types (multiple choice, multiple answers, true or false, type an answer, poll, put in order, number slider, word cloud, open response, pin on image, and information slide), rounds, timers, and JSON/AI prompt import.</li>
+            <li><strong>Live game and room tools:</strong> Play Host only, Group play, or Solo play with custom avatars, up to 12 starting lives, Don’t Repeat Each Other, Don’t Say the Same Thing as Me, Teams, Autoplay, room chat, live announcements, and PDF, HTML, CSV, and ZIP result exports.</li>
+          </ul>
+          <p>JavaScript is required to run interactive quizzes and live rooms. See <a href="./llms.txt">llms.txt</a>, the <a href="https://github.com/GatherLive/gatherlive.github.io/blob/main/how-to-use.md">User Guide</a>, or the <a href="https://github.com/GatherLive/gatherlive.github.io">GitHub repository</a>.</p>
+        </div>
       </div>
     </section>
   </div>

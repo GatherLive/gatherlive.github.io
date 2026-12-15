@@ -9,6 +9,7 @@
 @import './features/avatars/styles.css';
 @import './features/avatars/color-picker.css';
 @import './styles/loading.css';
+@import './features/auth/styles.css';
 
 @import './features/settings/styles.css';
 

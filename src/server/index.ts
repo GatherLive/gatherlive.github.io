@@ -21,7 +21,7 @@ import {pooledRooms,handleRoomRelay,roomPeerRequestAllowed,poolChatAccess,poolUn
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'../..');
 const wrangler=JSON.parse(await readFile(join(root,'wrangler.jsonc'),'utf8'));
 const legacyAssets=JSON.parse(await readFile(join(root,'scripts/legacy-assets.json'),'utf8'));
-const env={...wrangler.vars,...await loadConfig(),LOCAL_DEV:true};
+const env={GOOGLE_CLIENT_ID:'462476627483-qkdvech3gob7e8ljp9s3qkvkd12f6htm.apps.googleusercontent.com',...wrangler.vars,...await loadConfig(),LOCAL_DEV:true};
 const args=process.argv.slice(2);
 const option=(name,fallback)=>args.includes(name)?args[args.indexOf(name)+1]:fallback;
 const host=option('--host','127.0.0.1'),port=Number(option('--port',process.env.PORT||8000));

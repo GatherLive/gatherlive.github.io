@@ -1,5 +1,7 @@
 import type {AppContext} from '../../app/context.js';
 import { uid, esc } from '../../core/dom.js';
+import { accountScope, accountViews, accountViewScope, saveDashboardTab, saveQuizSnapshot } from '../../core/view-cache.js';
+import { quizMetadata } from './metadata.js';
 export function createFeaturesLibraryActions(context: AppContext) {
     const S = context.state;
     const dashboard = (...args) => context.dashboard(...args);
@@ -19,7 +21,13 @@ export function createFeaturesLibraryActions(context: AppContext) {
     return { actions: {
             'reload-dashboard': () => dashboard(true),
             'saved-reports-page': button=>context.loadSavedReports(Number(button.dataset.page)),
-            'dashboard-tab': async (el) => { S.dashboardTab = el.dataset.tab; await dashboard(); },
+            'dashboard-tab': async (el) => {
+                S.dashboardTab = el.dataset.tab;
+                const scope = accountViewScope(S);
+                saveDashboardTab(accountScope(S), S.dashboardTab, S.reportPage || 0);
+                accountViews.markStale((S.dashboardTab === 'reports' ? 'reports:' : S.dashboardTab === 'rooms' ? 'rooms:' : 'quizzes:') + scope);
+                await dashboard();
+            },
             'refresh-rooms': () => loadOpenRooms(),
             'rejoin-room': el => {
                 const room = S.openRooms.find(room => room.code === el.dataset.code && isOpenRoom(room));
@@ -45,11 +53,16 @@ export function createFeaturesLibraryActions(context: AppContext) {
                 copy.updated_at=new Date().toISOString();
                 const result=await db('giveaway_quizzes',{method:'POST',body:copy});
                 if(owner!==context.activeUser()?.id)return;
-                S.quizzes.unshift(result[0]);
+                const [summary] = quizMetadata([result[0]]);
+                if (summary) S.quizzes.unshift(summary);
+                const list = quizMetadata(S.quizzes);
+                S.quizzes = list.slice();
+                accountViews.seed('quizzes:' + accountViewScope(S), { value: list.slice(), at: Date.now() });
+                saveQuizSnapshot(accountScope(S), list);
                 renderDashboard();
                 toast('Quiz duplicated.');
             },
-            'delete-quiz': el => { const quiz = S.quizzes.find(q => q.id === el.dataset.id); modal('Delete this quiz?', `<p>“${esc(quiz.title)}” will be permanently deleted. Saved results will stay.</p>`, `<button class="btn danger" data-action="confirm-delete-quiz" data-id="${quiz.id}">Delete quiz</button>`); },
-            'confirm-delete-quiz': async (el) => { await db(`giveaway_quizzes?id=eq.${encodeURIComponent(el.dataset.id)}`, { method: 'DELETE' }); S.quizzes = S.quizzes.filter(q => q.id !== el.dataset.id); closeModal(); renderDashboard(); toast('Quiz deleted.'); }
+            'delete-quiz': el => { const quiz = S.quizzes.find(q => q.id === el.dataset.id); if (!quiz) return; modal('Delete this quiz?', `<p>“${esc(quiz.title)}” will be permanently deleted. Saved results will stay.</p>`, `<button class="btn danger" data-action="confirm-delete-quiz" data-id="${esc(quiz.id)}">Delete quiz</button>`); },
+            'confirm-delete-quiz': async (el) => { const owner = context.activeUser()?.id; await db(`giveaway_quizzes?id=eq.${encodeURIComponent(el.dataset.id)}`, { method: 'DELETE' }); if (!owner || owner !== context.activeUser()?.id) return; const list = quizMetadata(S.quizzes.filter(q => q.id !== el.dataset.id)); S.quizzes = list.slice(); accountViews.seed('quizzes:' + accountViewScope(S), { value: list.slice(), at: Date.now() }); saveQuizSnapshot(accountScope(S), list); closeModal(); renderDashboard(); toast('Quiz deleted.'); }
         } };
 }

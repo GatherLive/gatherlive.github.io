@@ -18,7 +18,7 @@ export function createResultsResponsesView(viewContext) {
     function answerKey(q) {
         if (!isGradedQuestion(q))
             return '';
-        return `<section class="question-answer-key"><h3>Correct answer</h3>${q.type === 'pin' && safeImage(q.image) ? `<div class="pin-area report-pin-area"><img src="${viewContext.esc(safeImage(q.image))}" alt="Correct answer area" loading="lazy">${pinRegionSvg(q)}${pinRegionDot(q)}</div>` : ''}${q.type === 'order' ? `<ol>${q.correct.map(id => `<li dir="auto">${viewContext.esc(viewContext.answerText(q, id))}</li>`).join('')}</ol>` : `<p dir="auto">${viewContext.esc(viewContext.correctText(q))}</p>`}</section>`;
+        return `<section class="question-answer-key"><h3>Correct answer</h3>${q.type === 'pin' && safeImage(q.image) ? `<div class="pin-area report-pin-area"><img src="${viewContext.esc(safeImage(q.image))}" alt="Correct answer area" loading="lazy" referrerpolicy="no-referrer">${pinRegionSvg(q)}${pinRegionDot(q)}</div>` : ''}${q.type === 'order' ? `<ol>${q.correct.map(id => `<li dir="auto">${viewContext.esc(viewContext.answerText(q, id))}</li>`).join('')}</ol>` : `<p dir="auto">${viewContext.esc(viewContext.correctText(q))}</p>`}</section>`;
     }
     function questionView(animateCard = false) {
         const stat = viewContext.data.questionStats[viewContext.state.question];

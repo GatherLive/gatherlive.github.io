@@ -8,7 +8,7 @@ setDefaultResultOrder('ipv4first');
 const runtime=await loadConfig();
 const apiUrl=(runtime.PUBLIC_API_URL||'').replace(/\/$/,'');
 if(process.env.GITHUB_ACTIONS==='true'&&!apiUrl)throw new Error('Set the PUBLIC_API_URL repository variable before publishing.');
-const browserConfig={apiUrl,supabaseUrl:'',supabaseKey:'',turnstileSiteKey:'0x4AAAAAAFqm15jtYVtkHupb'};
+const browserConfig={apiUrl,supabaseUrl:'',supabaseKey:'',turnstileSiteKey:'0x4AAAAAAFqm15jtYVtkHupb',googleClientId:(runtime.PUBLIC_GOOGLE_CLIENT_ID||'462476627483-qkdvech3gob7e8ljp9s3qkvkd12f6htm.apps.googleusercontent.com').trim()};
 if(apiUrl){
   const endpoint=new URL(apiUrl);
   if(endpoint.protocol!=='https:'||endpoint.username||endpoint.password)throw new Error('PUBLIC_API_URL must be a public HTTPS URL.');
@@ -21,7 +21,7 @@ if(apiUrl){
     let claims;try{claims=JSON.parse(Buffer.from(settings.supabaseKey.split('.')[1],'base64url').toString());}catch{throw new Error('Invalid public Supabase key.');}
     if(claims.role!=='anon')throw new Error('Only a public anonymous Supabase key may be included in the frontend.');
   }else if(!settings.supabaseKey.startsWith('sb_publishable_'))throw new Error('Use a Supabase publishable key.');
-  Object.assign(browserConfig,{supabaseUrl:settings.supabaseUrl,supabaseKey:settings.supabaseKey});
+  Object.assign(browserConfig,{supabaseUrl:settings.supabaseUrl,supabaseKey:settings.supabaseKey,...(settings.googleClientId?{googleClientId:settings.googleClientId}:{})});
 }
 const output=resolve('dist');
 await rm(output,{recursive:true,force:true});await mkdir(output,{recursive:true});

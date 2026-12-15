@@ -4,6 +4,7 @@
 .loading-section{display:flex;align-items:center;justify-content:center;gap:12px}
 .page-pending>h1{font-size:clamp(24px,5vw,32px);overflow-wrap:anywhere}
 .boot-status{visibility:hidden;animation:boot-status-in 0s 450ms forwards}
+.boot-status::after{content:"Loading…"}
 @keyframes boot-status-in{to{visibility:visible}}
 .loading-section .spinner{width:32px;height:32px;margin:0;color:var(--accent,currentColor)}
 @keyframes loading-turn{to{transform:rotate(360deg)}}

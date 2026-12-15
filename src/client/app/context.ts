@@ -12,7 +12,7 @@ export interface AppState {
  room: DataRecord | null; roomState: DataRecord | null; ws: WebSocket | null; wsGeneration: number;
  reconnectTimer: ReturnType<typeof setTimeout> | null; retries: number; connected: boolean;
  selection: import('../../shared/types.js').AnswerValue | null; answerPending: boolean; answerSent: boolean; order: string[];
- pin: Point | null; authMode: string; authMessage: string; loading: boolean;
+ pin: Point | null; authMode: string; authMessage: string; authError?: string; loading: boolean;
  reorder?: ReorderLists; chat?: RoomChat; clock?: RoomClock; images?: RoomImages;
  editorPanels?: Map<string,boolean>; syncTimers?: Array<ReturnType<typeof setTimeout>>;
  studyQuestionsShownFor?: string | null;

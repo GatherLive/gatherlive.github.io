@@ -2,7 +2,7 @@
 
 > Gather is a free, open-source platform for live quizzes, elimination games, team play, and private practice. Hosts sign in to create and run quizzes; participants join in any browser with a 6-digit code and a display name without needing an account.
 
-Gather (version 1.10.0, AGPL-3.0) runs with no ads, no analytics trackers, and no data sales. Default limits allow up to 500 participants per room, 100 saved quizzes, 200 uploaded images, and 200 saved detailed reports (higher limits can be requested in Settings › Usage).
+Gather (version 1.10.5, AGPL-3.0) runs with no ads, no analytics trackers, and no data sales. Default limits allow up to 500 participants per room, 100 saved quizzes, 200 uploaded images, and 200 saved detailed reports (higher limits can be requested in Settings › Usage).
 
 ## Core features
 
@@ -16,7 +16,7 @@ Gather (version 1.10.0, AGPL-3.0) runs with no ads, no analytics trackers, and n
 ## How to use Gather
 
 - **For participants (no account needed)**: Open https://gatherlive.github.io/#join, enter the 6-digit room code and a display name (plus the second verification code if enabled), and join the lobby. Reconnecting from the same browser restores your session, score, and submitted answers.
-- **For hosts (free account)**: Sign in or create an account at https://gatherlive.github.io/#host, open **My quizzes › New quiz** (or use **Import quiz**, **Sample quiz**, or the AI prompts), set questions and game settings, save, and click **Host** to generate a 6-digit room code and shareable invite link.
+- **For hosts (free account)**: Sign in or create an account with email or Google at https://gatherlive.github.io/#host, open **My quizzes › New quiz** (or use **Import quiz**, **Sample quiz**, or the AI prompts), set questions and game settings, save, and click **Host** to generate a 6-digit room code and QR invite link.
 
 ## Website routes
 
