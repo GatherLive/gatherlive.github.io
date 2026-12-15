@@ -99,7 +99,7 @@ small {
   padding: 0 48px;
 }
 .site-nav {
-  height: 104px;
+  height: 76px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -108,7 +108,7 @@ small {
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 11px;
+  gap: 8px;
   font-family: 'Inter',sans-serif;
   font-size: 25px;
   font-weight: 750;
@@ -177,11 +177,11 @@ small {
   color: var(--text);
 }
 .home {
-  min-height: calc(100svh - 104px - var(--site-announcement-height,0px));
+  min-height: calc(100svh - 76px - var(--site-announcement-height,0px));
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding-top: 36px;
+  padding-top: 24px;
 }
 .home-content {
   padding: 28px 0 80px;
@@ -1627,10 +1627,11 @@ small {
     padding: 0 22px;
   }
   .site-nav {
-    height: 83px;
+    height: 56px;
   }
   .brand {
     font-size: 23px;
+    gap: 6px;
   }
   .nav-note {
     font-size: 10px;
@@ -1645,11 +1646,11 @@ small {
     display: none;
   }
   .home {
-    min-height: calc(100svh - 83px - var(--site-announcement-height,0px));
-    padding-top: 25px;
+    min-height: calc(100svh - 56px - var(--site-announcement-height,0px));
+    padding-top: 12px;
   }
   .home-content {
-    padding: 26px 0 55px;
+    padding: 12px 0 48px;
   }
   .home h1 {
     font-size: 43px;
@@ -1967,7 +1968,7 @@ small {
     font-size: 9px;
   }
   .brand {
-    gap: 8px;
+    gap: 6px;
   }
 }
 @media(prefers-reduced-motion:reduce) {
@@ -1981,7 +1982,12 @@ small {
 .home-content {
   width: 100%;
   max-width: 620px;
-  padding-bottom: 104px;
+  padding-bottom: 72px;
+}
+@media(max-width:700px) {
+  .home-content {
+    padding: 12px 0 56px;
+  }
 }
 .home h1 {
   font-size: clamp(42px,7vw,68px);
