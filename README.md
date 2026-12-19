@@ -1,8 +1,8 @@
-# Gather
+# Quizze
 
-Free, open-source live quizzes for everyone.
+Formerly Gather, now Quizze. Free, open-source live quizzes for everyone.
 
-[Open Gather](https://gatherlive.github.io/) · [User guide](how-to-use.md) · [Code structure](ARCHITECTURE.md) · [Buy me a coffee](https://buymeacoffee.com/gatherlive)
+[Open Quizze](https://quizze.xyz/) · [User guide](how-to-use.md) · [Code structure](ARCHITECTURE.md) · [Buy me a coffee](https://buymeacoffee.com/gatherlive)
 
 ## Features
 

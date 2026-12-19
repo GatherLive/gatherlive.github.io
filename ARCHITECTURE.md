@@ -1,6 +1,6 @@
 # Code structure
 
-Gather uses TypeScript. Edit application code in `src/` and static assets in `public/`.
+Quizze uses TypeScript. Edit application code in `src/` and static assets in `public/`.
 
 | Path | Purpose |
 | --- | --- |

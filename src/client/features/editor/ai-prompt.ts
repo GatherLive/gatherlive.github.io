@@ -8,7 +8,7 @@ Question rules:
 - single: exactly one correct option ID in correct.
 - true_false: exactly two options, True and False, with one correct ID in correct.
 - multi: correct lists all correct option IDs, at least one.
-- order: list options in their correct order; correct lists every option ID in that same order. Gather shuffles them during play.
+- order: list options in their correct order; correct lists every option ID in that same order. Quizze shuffles them during play.
 - short_answer: acceptedAnswers=["answer","alternative"], 1–30 nonempty answers. Matching ignores case and surrounding spaces.
 - slider: numeric min, max, target and tolerance. min and max must be between -1000000000 and 1000000000, with min < max; target is within the range; tolerance is an absolute distance from 0 to max-min.
 - pin: image is required. Use answerRegion={"shape":"box","x":0.5,"y":0.5,"width":0.2,"height":0.2}; x/y are the area centre and width/height are fractions of the image. Pins inside the area are correct. Use box by default; circle uses a bounding ellipse, sized to look round on the image. The host can draw or adjust the area visually.
@@ -34,7 +34,7 @@ const LIVE_GAME_SCHEMA = `Live game options, when I request them:
 - For teams, put teams inside settings.competition. Example {"a":1,"b":7,"assignment":"pick","scoring":"elimination","sharedLives":false}. Use positive capacities totaling up to 500, assignment "auto" or "pick", and scoring "points" or "elimination". Shared lives apply to elimination teams.
 - Review notes and accepted or rejected responses are added by the host during play. Keep them out of the quiz file.`;
 
-export const AI_QUIZ_PROMPT=`Help me make a quiz for Gather: https://quizze.xyz/
+export const AI_QUIZ_PROMPT=`Help me make a quiz for Quizze: https://quizze.xyz/
 Use short, simple words in our conversation and in the quiz.
 
 First use what I have already told you. If needed, ask up to 3 short questions together about topic and difficulty, question count and format, and whether I want Quiz or Live game. Wait for my reply if you ask questions. Use the defaults below for optional settings I do not choose.
@@ -50,7 +50,7 @@ ${LIVE_GAME_SCHEMA}
 Live tools: Hosts can send announcements such as "Quiz starting in {20} minutes". One countdown is allowed per announcement, from 1 to 60 whole minutes; it does not start the quiz automatically. Announcements, messages, mention recipients, participant data and results are created during play. Do not add them or invented settings to the quiz JSON.
 Return the finished quiz file when ready.`;
 
-export const AI_SELF_STUDY_PROMPT = `Make me a practice quiz for Gather. Keep our conversation short and avoid spoilers.
+export const AI_SELF_STUDY_PROMPT = `Make me a practice quiz for Quizze. Keep our conversation short and avoid spoilers.
 
 Use what I have already told you. If anything is missing, ask up to three short questions together:
 1. What topic or material am I studying? Ask me to upload or paste the resources if I want you to use them.
@@ -59,7 +59,7 @@ Use what I have already told you. If anything is missing, ask up to three short 
 
 Wait for the answers if you ask. If I provide sources, base the quiz on them and ask about any gaps. Write a brief explanation for each scored answer. Keep the title and description free of spoilers. Do not preview the questions, correct answers or explanations in the conversation.
 
-Build an ordinary Gather quiz object in memory using this schema:
+Build an ordinary Quizze quiz object in memory using this schema:
 
 ${QUIZ_SCHEMA}
 
@@ -74,6 +74,6 @@ payload = base64.urlsafe_b64encode(json.dumps(quiz, ensure_ascii=False, separato
 with open("solo-quiz.json", "w", encoding="utf-8") as file:
     json.dump({"format": "gather.self-study", "version": 1, "encoding": "base64url", "payload": payload}, file)
 
-Verify the file decodes to the complete quiz, with valid answer keys, IDs and round assignments. Do not invent Base64 by hand. If you cannot encode the quiz, use {"format":"gather.self-study","version":1,"quiz":<ordinary Gather quiz object>} as the file instead. If you cannot attach a file, give only the complete wrapper JSON so I can save it without reading the contents. Keep the finished file under 4 MB.
+Verify the file decodes to the complete quiz, with valid answer keys, IDs and round assignments. Do not invent Base64 by hand. If you cannot encode the quiz, use {"format":"gather.self-study","version":1,"quiz":<ordinary Quizze quiz object>} as the file instead. If you cannot attach a file, give only the complete wrapper JSON so I can save it without reading the contents. Keep the finished file under 4 MB.
 
-Gather hides questions in the editor until I choose to reveal them. I can open a room with Host and choose Solo play or Group play in room Settings.`;
+Quizze hides questions in the editor until I choose to reveal them. I can open a room with Host and choose Solo play or Group play in room Settings.`;

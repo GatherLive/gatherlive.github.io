@@ -1,8 +1,8 @@
-# Gather
+# Quizze
 
-> Gather is a free, open-source platform for live quizzes, elimination games, team play, and private practice. Hosts sign in to create and run quizzes; participants join in any browser with a 6-digit code and a display name without needing an account.
+> Quizze is a free, open-source platform for live quizzes, elimination games, team play, and private practice. Hosts sign in to create and run quizzes; participants join in any browser with a 6-digit code and a display name without needing an account.
 
-Gather (version 1.10.5, AGPL-3.0) runs with no ads, no analytics trackers, and no data sales. Default limits allow up to 500 participants per room, 100 saved quizzes, 200 uploaded images, and 200 saved detailed reports (higher limits can be requested in Settings › Usage).
+Quizze (version 1.10.5, AGPL-3.0) runs with no ads, no analytics trackers, and no data sales. Default limits allow up to 500 participants per room, 100 saved quizzes, 200 uploaded images, and 200 saved detailed reports (higher limits can be requested in Settings › Usage).
 
 ## Core features
 
@@ -13,28 +13,27 @@ Gather (version 1.10.5, AGPL-3.0) runs with no ads, no analytics trackers, and n
 - **Automation and room tools**: Autoplay scheduling, up to 7-day extended room hosting (for approved hosts), optional two-step verification with a rotating 30-second code, room chat with reactions/replies/mentions, and live announcements with countdown timers (`{20}`) or polls (`{Yes} {No}`).
 - **Quiz authoring and exports**: JSON import/export, Sample quiz, Host quiz and Solo play AI quiz prompts, auto-saved Basic results, saveable Detailed results, and downloadable quiz or individual participant reports in PDF, HTML, CSV, and ZIP.
 
-## How to use Gather
+## How to use Quizze
 
 - **For participants (no account needed)**: Open https://quizze.xyz/join, enter the 6-digit room code and a display name (plus the second verification code if enabled), and join the lobby. Reconnecting from the same browser restores your session, score, and submitted answers.
 - **For hosts (free account)**: Sign in or create an account with email or Google at https://quizze.xyz/host, open **My quizzes › New quiz** (or use **Import quiz**, **Sample quiz**, or the AI prompts), set questions and game settings, save, and click **Host** to generate a 6-digit room code and QR invite link.
 
 ## Website routes
 
-Gather is a client-side single-page app hosted at https://quizze.xyz/:
+Quizze is a client-side single-page app hosted at https://quizze.xyz/:
 
 - [Home](https://quizze.xyz/): Start page to host or join a quiz
 - [Join a quiz](https://quizze.xyz/join): Enter a 6-digit room code and name
 - [Host dashboard](https://quizze.xyz/host): Sign in, manage saved quizzes, open rooms, and saved results
 - [Built-in User Guide](https://quizze.xyz/settings/guide): Prompts, question formats, and room controls
-- [About Gather](https://quizze.xyz/settings/about): Version history, repository link, contact details, and Blog (`/blog`)
+- [About Quizze](https://quizze.xyz/settings/about): Version history, repository link, contact details, and Blog (`/blog`)
 - [Terms and Conditions](https://quizze.xyz/terms): Acceptable use and host responsibilities
 - [Privacy Policy](https://quizze.xyz/privacy): Data retention and account deletion details
 
 ## Documentation and source
 
-- [Gather Web App](https://quizze.xyz/): Live quiz application
+- [Quizze Web App](https://quizze.xyz/): Live quiz application
 - [User Guide (how-to-use.md)](https://github.com/QuizzeLive/quizze/blob/main/how-to-use.md): Full guide for hosts and participants
-- [Project Reference (gather.md)](https://github.com/QuizzeLive/quizze/blob/main/gather.md): Feature overview, hosting architecture, and safety summary
 - [GitHub Repository](https://github.com/QuizzeLive/quizze): Open-source AGPL-3.0 code and issue tracker
 
 ## Optional

@@ -141,7 +141,7 @@ export function openAvatarPicker(context: AppContext, supplied: unknown, save: (
                 <li><a href="https://www.dicebear.com/licenses/" target="_blank" rel="noopener noreferrer">DiceBear ${icon('arrow', 15)}</a></li>
                 <li><a href="https://github.com/multiavatar/Multiavatar/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">Multiavatar ${icon('arrow', 15)}</a></li>
                 <li><a href="https://github.com/boringdesigners/boring-avatars/blob/master/LICENSE" target="_blank" rel="noopener noreferrer">Boring Avatars ${icon('arrow', 15)}</a></li>
-            </ul><p class="small muted">Players can customize the artwork in Gather.</p>`, '', () => {
+            </ul><p class="small muted">Players can customize the artwork in Quizze.</p>`, '', () => {
                 const back = document.querySelector<HTMLButtonElement>('.modal-actions [data-action="close-modal"]');
                 back.innerHTML = `${icon('back', 15)} Back to room`;
                 context.state.previousFocus = document.querySelector<HTMLElement>('#room-avatar-button');

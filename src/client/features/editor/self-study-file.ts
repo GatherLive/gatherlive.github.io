@@ -23,6 +23,6 @@ export function unpackSelfStudyQuiz(envelope: DataRecord): DataRecord {
         const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
         return JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes));
     } catch {
-        throw new Error('This Solo play file could not be read. Ask your AI for a complete Gather Solo play JSON file.');
+        throw new Error('This Solo play file could not be read. Ask your AI for a complete Quizze Solo play JSON file.');
     }
 }

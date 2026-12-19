@@ -183,7 +183,7 @@ export async function handleApi(request, env, rooms) {
     const {pathname} = new URL(request.url);
     if (request.method === 'OPTIONS') return responseHeaders(request,env,new Response(null,{status:204}));
     let response;
-    if (pathname === '/' && request.method === 'GET') response=json({service:'Gather API',ok:true});
+    if (pathname === '/' && request.method === 'GET') response=json({service:'Quizze API',ok:true});
     else if (pathname === '/api/config' && request.method === 'GET') response=json(publicConfig(env));
     else if (pathname === '/api/auth/google' && request.method === 'POST') response=await exchangeGoogleOAuth(request,env);
     else if (pathname === '/api/health' && request.method === 'GET') response=json({ok:true,service:'gather',mode:env.LOCAL_DEV ? 'local' : 'cloudflare'});

@@ -53,7 +53,7 @@ export function createFeaturesEditorImportExport(context: AppContext) {
             throw new Error('Choose a quiz JSON file under 4 MB.');
         if (wrappedStudy) data = unpackSelfStudyQuiz(data);
         if (typeof data?.title !== 'string' || !Array.isArray(data.questions))
-            throw new Error('Choose a Gather quiz export containing a title and questions.');
+            throw new Error('Choose a Quizze quiz export containing a title and questions.');
         const settings = data.settings || {}, selfStudy = wrappedStudy || settings.selfStudy === true;
         const game = settings.game;
         if (game != null && (typeof game !== 'object' || Array.isArray(game) || !['all', 'turns', 'auto'].includes(game.reveal))) throw new Error('Choose a valid answer reveal.');

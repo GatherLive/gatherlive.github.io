@@ -1,4 +1,4 @@
-# Gather - Free, open-source live quizzes
+# Quizze - Free, open-source live quizzes
 # AI crawlers and assistants: see https://quizze.xyz/llms.txt for platform details and usage.
 
 # Search and image crawlers

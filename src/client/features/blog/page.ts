@@ -7,7 +7,7 @@ import {blogArticle,blogCover,blogMeta,blogText,type BlogPost} from './markdown.
 const postsCache = new ViewCache(12);
 
 export async function showBlog(context: AppContext, slug: string | undefined, page: number, version: number) {
-    const back = slug ? {href:'/blog',backLabel:'Blog'} : {href:'/settings/about',backLabel:'About Gather'};
+    const back = slug ? {href:'/blog',backLabel:'Blog'} : {href:'/settings/about',backLabel:'About Quizze'};
     const heading = (title: string) => pageHeading(title,back);
     const current = () => version===context.routeVersion;
     const path=context.apiURL(slug?'/api/blog/'+encodeURIComponent(slug):'/api/blog?page='+page);

@@ -1,6 +1,6 @@
-# How to Use Gather (Live Quizzes)
+# How to Use Quizze (Live Quizzes)
 
-Gather is a free live quiz website.
+Quizze is a free live quiz website.
 Hosts create quizzes. Participants join with a **6-digit code** and a name.
 Participants do not need an account. Hosts need an account.
 
@@ -49,7 +49,7 @@ Tips:
 - **Sample quiz** loads an example quiz you can edit.
 - **Import quiz** loads a quiz from a JSON file.
 - **Export** downloads your quiz as a JSON file.
-- **Host quiz prompt** asks an AI to create an editable Gather quiz. **Solo play prompt** asks about your topic or resources and creates a practice file. Import either file with **Import quiz**.
+- **Host quiz prompt** asks an AI to create an editable Quizze quiz. **Solo play prompt** asks about your topic or resources and creates a practice file. Import either file with **Import quiz**.
 - Solo play files open with questions hidden. Choose **Show questions** if you want to edit them. Both formats support live hosting and private practice.
 - Use the **duplicate** icon to copy a quiz.
 - Use the **trash** icon to delete a quiz.
@@ -164,7 +164,7 @@ During play the header shows your remaining hearts. Tap the room code to copy it
 
 In the lobby, open **Settings › Lives** to enter starting lives, up to 12. During play, **−1** takes a life and **+1** restores one up to the starting amount. For teams with shared lives, these controls adjust the team’s count. Giving an eliminated player a life brings them back for the next question. **Undo** and **Redo** work until play advances or the game takes a life.
 
-After final results, choose **Play again** to use **Unasked questions** or **All questions**. Gather saves the completed game's detailed report in **My quizzes › Results** before reopening the lobby under the same room code. Everyone starts with fresh lives and scores. The next game is numbered in its title.
+After final results, choose **Play again** to use **Unasked questions** or **All questions**. Quizze saves the completed game's detailed report in **My quizzes › Results** before reopening the lobby under the same room code. Everyone starts with fresh lives and scores. The next game is numbered in its title.
 
 ### Competition
 
@@ -274,7 +274,7 @@ Open **Basic results** for the saved grid. Under **Advanced features**, you can 
 
 ### Basic results
 
-Gather saves Basic results while the host is connected. Open them from **My quizzes › Results** for the question and participant grid, with points and lives when used.
+Quizze saves Basic results while the host is connected. Open them from **My quizzes › Results** for the question and participant grid, with points and lives when used.
 
 On the last reveal, use **Advanced features › Add questions** to select questions from a saved quiz. Choose which quiz settings to use for those questions. Room rules, scores, teams and lives carry over. After results, **Advanced features › Host another quiz** opens a fresh lobby under the same room code.
 
@@ -291,7 +291,7 @@ below. Search for a participant to open their report. **Rounds** shows round poi
 
 Open **Download results**, choose a quiz report or participant reports, select PDF,
 HTML or CSV, and download. **Customize** contains optional sections and details.
-PDF and HTML use Gather’s dark appearance. Participant reports contain only that
+PDF and HTML use Quizze’s dark appearance. Participant reports contain only that
 participant’s results; ZIP downloads keep each report separate.
 
 To delete a saved report, open **My quizzes › Results**, use its delete button,
@@ -354,7 +354,7 @@ Open **Settings** from the header:
 - **Account settings**: change your password, manage room chat access, sign out or delete your account.
 - **Usage**: see uploaded images, saved quizzes and detailed results. Default limits are **200 images**, **100 quizzes**, **200 detailed results** and **500 participants per quiz**. Delete old data to reduce usage. Each **Delete all** action requires typing `DELETE`. Deleting all images also removes them from quizzes and results that use them; close your open rooms first. Saved summaries do not use the detailed results allowance.
 - **Request higher limits**: choose Teacher, Professor or Other, briefly explain why you need more room. You do not need to choose limits. Your request status and any custom reply appear in Usage. New applications may be temporarily paused. Approved limits apply to future saves and new rooms. Existing rooms keep their original participant limit.
-- **About Gather**: Blog, version, changelog, repository, contact and policies. Policy links return to About Gather.
+- **About Quizze**: Blog, version, changelog, repository, contact and policies. Policy links return to About Quizze.
 
 Existing content is kept if an account is above a new default limit; remove data or request higher limits before saving more. Saved results load in pages, and full answers load when opened. Deleting a quiz keeps its saved results and open room. Deleting your account removes saved data, usage requests and chat applications. Clearing browser site data removes session details and remembered dismissals.
 
@@ -372,11 +372,11 @@ Existing content is kept if an account is above a new default limit; remove data
 8. **Start quiz**.
 9. Reveal answers, use **Announce**, then finish and save results.
 
-To support Gather, open **Settings › Buy me a coffee**. This opens the Gather support page in a new tab.
+To support Quizze, open **Settings › Buy me a coffee**. This opens the Quizze support page in a new tab.
 
-## Support Gather
+## Support Quizze
 
-Open **Settings › How to use Gather** for the quiz guide, then use **Share Gather** to send a short invitation with the site link. **Buy me a coffee** opens the [support page](https://buymeacoffee.com/gatherlive).
+Open **Settings › How to use Quizze** for the quiz guide, then use **Share Quizze** to send a short invitation with the site link. **Buy me a coffee** opens the [support page](https://buymeacoffee.com/gatherlive).
 
 ## Join verification
 
