@@ -19,7 +19,7 @@ export const POLICIES = {
       { title: 'Information used', text: 'Account details, quizzes, images, participant names, answers, results, chat and access requests support the service. Hosts can view and download participant results; shared names, responses and chat may be visible to others.' },
       { title: 'On your device', text: 'Essential storage keeps sign-in, reconnect details, preferences and your recent quiz list. No advertising or analytics cookies; security services may use essential cookies.' },
       { title: 'Storage and deletion', text: 'Chat and unsaved results expire 15 minutes after a quiz ends. Unfinished rooms normally expire after 24 hours. An extended room can stay open for up to seven days. Pending access requests expire after 90 days and reviewed requests after 30 days. Saved data stays until deleted. Delete your account in Settings. The people who download reports control their copies.' },
-      { title: 'Providers and your choices', text: 'Supabase stores accounts and saved data, Google is an optional sign-in provider, Cloudflare runs live quizzes and security, GitHub Pages hosts the site, and Proton Mail handles contact emails. Providers may process technical details, backups and data in other countries.' }
+      { title: 'Providers and your choices', text: 'Supabase stores accounts and saved data, Google is an optional sign-in provider, Cloudflare runs live quizzes, security and hosting, and Proton Mail handles contact emails. Providers may process technical details, backups and data in other countries.' }
     ]
   }
 };

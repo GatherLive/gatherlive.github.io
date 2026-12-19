@@ -1,6 +1,7 @@
 import type {AppContext} from '../../app/context.js';
 import { $$, $, esc } from '../../core/dom.js';
 import { icon } from '../../core/icons.js';
+import { routePath } from '../../core/route.js';
 export function createFeaturesChatAccess(context: AppContext) {
     const S = context.state;
     const activeUser = (...args) => context.activeUser(...args);
@@ -71,7 +72,7 @@ export function createFeaturesChatAccess(context: AppContext) {
             try{
                 const result=await backend('/api/account/chat',null,'GET');if(activeUser()?.id!==owner)return false;
                 rememberChatAccess(result);updateChatApplication(result.application);
-                if(['#account','#settings/account'].includes(location.hash.split('?')[0])&&$('#account-chat-content'))$('#account-chat-content').innerHTML=accountChatView(result.unlocked===true,'',result.application);
+                if(['/account','/settings/account'].includes(routePath())&&$('#account-chat-content'))$('#account-chat-content').innerHTML=accountChatView(result.unlocked===true,'',result.application);
                 return true;
             }catch(error){if(activeUser()?.id===owner&&$('#account-chat-content')&&!cached)$('#account-chat-content').innerHTML=accountChatView(null,error.message);return false;}
         })();inFlight={owner,promise};try{return await promise;}finally{if(inFlight?.promise===promise)inFlight=null;}

@@ -7,7 +7,7 @@ import {blogArticle,blogCover,blogMeta,blogText,type BlogPost} from './markdown.
 const postsCache = new ViewCache(12);
 
 export async function showBlog(context: AppContext, slug: string | undefined, page: number, version: number) {
-    const back = slug ? {href:'#blog',backLabel:'Blog'} : {href:'#settings/about',backLabel:'About Gather'};
+    const back = slug ? {href:'/blog',backLabel:'Blog'} : {href:'/settings/about',backLabel:'About Gather'};
     const heading = (title: string) => pageHeading(title,back);
     const current = () => version===context.routeVersion;
     const path=context.apiURL(slug?'/api/blog/'+encodeURIComponent(slug):'/api/blog?page='+page);
@@ -28,12 +28,12 @@ export async function showBlog(context: AppContext, slug: string | undefined, pa
             return;
         }
         const posts: BlogPost[]=Array.isArray(data.posts)?data.posts:[];
-        const cards=posts.map(post=>`<article class="blog-item"><a href="#blog/${encodeURIComponent(post.slug)}">
+        const cards=posts.map(post=>`<article class="blog-item"><a href="/blog/${encodeURIComponent(post.slug)}">
             ${blogCover(post)}<div>${blogMeta(post)}<h2>${blogText(post.title)}</h2>${post.summary?`<p>${blogText(post.summary)}</p>`:''}</div>${icon('arrow',17)}
         </a></article>`).join('');
         context.shell(`<main class="page blog-page">${heading('Blog')}
             <div class="blog-list">${cards||'<p class="muted">No posts yet.</p>'}</div>
-            ${page||data.more?`<nav class="blog-pager" aria-label="Blog pages">${page?`<a class="btn" href="#blog?page=${page-1}">Previous</a>`:''}${data.more?`<a class="btn" href="#blog?page=${page+1}">Next</a>`:''}</nav>`:''}
+            ${page||data.more?`<nav class="blog-pager" aria-label="Blog pages">${page?`<a class="btn" href="/blog?page=${page-1}">Previous</a>`:''}${data.more?`<a class="btn" href="/blog?page=${page+1}">Next</a>`:''}</nav>`:''}
         </main>`);
     } catch {
         if(current())context.shell(`<main class="page blog-page">${heading('Blog')}<p class="error-note">Could not load the blog.</p></main>`);

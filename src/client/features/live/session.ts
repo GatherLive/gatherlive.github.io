@@ -1,7 +1,7 @@
 import type {AppContext} from '../../app/context.js';
 export function createFeaturesLiveSession(context: AppContext) {
     const S = context.state;
-    function roomLink(code) { return `${location.origin}${location.pathname}#join/${code}`; }
+    function roomLink(code) { return `${location.origin}/join/${code}`; }
     function normalizePlayerName(name) { return name.normalize('NFKC').trim().replace(/\s+/gu, ' ').toLocaleLowerCase('en-US'); }
     function playerRoomKey(code) { return `gather.player.${code}`; }
     function playerNameKey(code, name) { return `${playerRoomKey(code)}.${encodeURIComponent(JSON.stringify(normalizePlayerName(name)))}`; }

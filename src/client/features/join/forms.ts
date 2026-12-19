@@ -1,6 +1,7 @@
 import type {AppContext} from '../../app/context.js';
 import {checkHoneypot} from '../../core/forms.js';
 import { $ } from '../../core/dom.js';
+import { setRoute } from '../../core/route.js';
 export function createFeaturesJoinForms(context: AppContext) {
     const S = context.state;
     const savedPlayer = (...args) => context.savedPlayer(...args);
@@ -17,7 +18,7 @@ export function createFeaturesJoinForms(context: AppContext) {
                     S.room = { ...previous, code, role: 'player', name, verificationCode, team };
                     try { localStorage.setItem('gather.name', name); } catch { }
                     S.fatalRoomError = null;
-                    location.hash = `#room/${code}`;
+                    setRoute(`/room/${code}`);
                     connectRoom();
                 } } } };
 }

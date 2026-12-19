@@ -257,7 +257,7 @@ const apiAdapter=pooledRooms(env,adapter);
 const relayNonces=new Map<string,number>();
 function claimRelay(nonce){const now=Date.now();for(const [key,at]of relayNonces)if(now-at>60000)relayNonces.delete(key);if(relayNonces.has(nonce)||relayNonces.size>=10000)return false;relayNonces.set(nonce,now);return true;}
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.ico':'image/x-icon','.json':'application/json','.txt':'text/plain; charset=utf-8','.xml':'application/xml; charset=utf-8'};
-const csp="default-src 'self'; script-src 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.workers.dev wss://*.workers.dev https://challenges.cloudflare.com http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*; frame-src https://challenges.cloudflare.com; font-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'";
+const csp="default-src 'self'; script-src 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; connect-src 'self' https://api.quizze.xyz wss://api.quizze.xyz https://*.supabase.co wss://*.supabase.co https://*.workers.dev wss://*.workers.dev https://challenges.cloudflare.com http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*; frame-src https://challenges.cloudflare.com; font-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'";
 const rates=new Map();
 function rateLimit(req){const media=/^\/api\/(?:site\/|health|config|rooms\/\d{6}(?:$|\/(?:media\/|ws$)))/.test(req.url),key=(req.socket.remoteAddress||'local')+(media?':media':':api'),now=Date.now();let item=rates.get(key);if(!item||now-item.start>=60000){item={start:now,count:0};rates.set(key,item);}return ++item.count<=(media?3000:240);}
 const probes=new Map<string,{window:RoomProbeWindow;touched:number}>();
@@ -325,9 +325,15 @@ const server=http.createServer(async(req,res)=>{
   }
   const sourceAsset=await clientAsset(legacy?'/'+legacy:pathname);
   if(sourceAsset!==null){res.writeHead(200,{'Content-Type':mime[extname(pathname)]||'text/javascript; charset=utf-8','Cache-Control':'no-cache','X-Content-Type-Options':'nosniff','Content-Security-Policy':csp});return res.end(req.method==='HEAD'?undefined:sourceAsset);}
-  const publicDir=join(root,'public'),path=resolve(publicDir,`.${legacy?'/'+legacy:pathname==='/'?'/index.html':pathname}`);
+  const publicDir=join(root,'public');
+  let path=resolve(publicDir,`.${legacy?'/'+legacy:pathname==='/'?'/index.html':pathname}`);
   if(!path.startsWith(`${publicDir}${sep}`)){res.writeHead(403);return res.end();}
-  let data;try{data=await readFile(path);}catch{res.writeHead(404);return res.end('Not found');}
+  let data;
+  try{data=await readFile(path);}
+  catch{
+    if(!extname(pathname)&&!pathname.startsWith('/api/')){path=join(publicDir,'index.html');data=await readFile(path);}
+    else{res.writeHead(404);return res.end('Not found');}
+  }
   res.writeHead(200,{'Content-Type':mime[extname(path)]||'application/octet-stream','Cache-Control':'no-cache','X-Content-Type-Options':'nosniff','Content-Security-Policy':csp,'Referrer-Policy':'no-referrer','Permissions-Policy':'camera=(), microphone=(), geolocation=()'});
   res.end(req.method==='HEAD'?undefined:data);
  }catch(error){console.error(JSON.stringify({event:'local_http_error',name:error.name}));if(!res.headersSent)res.writeHead(500,{'Content-Type':'application/json'});res.end(JSON.stringify({error:'Request could not complete. Please retry.'}));}

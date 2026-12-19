@@ -1,5 +1,6 @@
 import type {AppContext} from '../app/context.js';
 import { $, $$ } from './dom.js';
+import { routePath } from './route.js';
 export function createCoreReordering(context: AppContext) {
     const S = context.state;
     const refreshAnswerUI = (...args) => context.refreshAnswerUI(...args);
@@ -8,9 +9,9 @@ export function createCoreReordering(context: AppContext) {
     const renderEditor = (...args) => context.renderEditor(...args);
     function reorderAllowed(kind) {
         if (kind === 'questions')
-            return !!S.draft && location.hash.startsWith('#edit/');
+            return !!S.draft && routePath().startsWith('/edit/');
         if (kind === 'editor-order')
-            return !!S.draft && location.hash.startsWith('#edit/') && S.draft.questions[S.questionIndex]?.type === 'order';
+            return !!S.draft && routePath().startsWith('/edit/') && S.draft.questions[S.questionIndex]?.type === 'order';
         return kind === 'player-order' && S.room?.role === 'player' && S.connected && S.roomState?.phase === 'question' && S.roomState.question?.type === 'order' && !S.answerPending && !S.answerSent && !$('.live-question[aria-busy="true"]');
     }
     function moveReordered(kind, id, to) {

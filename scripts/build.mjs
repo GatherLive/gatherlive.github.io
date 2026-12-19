@@ -67,7 +67,7 @@ for(const name of files.filter(name=>/\.(?:js|css|html)$/.test(name)&&!name.star
   // Version every relative module and stylesheet, including nested feature imports.
   source=source.replace(/(['"])(\.\.?\/[A-Za-z0-9_./-]+\.(?:js|css|json))\1/g,(_,quote,path)=>quote+path+'?v='+revision+quote);
   if(name.endsWith('.css'))source=source.replace(/url\((['"]?)(\.\.?\/[^)'"?]+\.css)\1\)/g,(_,quote,path)=>'url('+quote+path+'?v='+revision+quote+')');
-  if(name==='index.html')source=source.replace(/((?:src|href)="\.\/[^"?]+\.(?:js|css))"/g,'$1?v='+revision+'"').replace('</head>',`  <meta name="gather-release" content="${revision}">\n</head>`);
+  if(name==='index.html')source=source.replace(/((?:src|href)="\.?\/[^"?]+\.(?:js|css))"/g,'$1?v='+revision+'"').replace('</head>',`  <meta name="gather-release" content="${revision}">\n</head>`);
   await writeFile(resolve(output,name),source);
 }
 // Preserve URLs used by already-open tabs; compatibility files are build output only.

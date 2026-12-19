@@ -12,7 +12,7 @@ export function createAppUi(context: AppContext) {
     const app = $('#app');
     const siteNews = new SiteNews(apiURL);
     function toast(message, error = false) { clearTimeout(toastTimer); $('#toast').innerHTML = `<div class="toast ${error ? 'error' : ''}">${esc(message)}</div>`; toastTimer = setTimeout(() => $('#toast').innerHTML = '', 4200); }
-    function nav() { return `<nav class="site-nav">${brand()}<div class="nav-right" aria-label="Account navigation">${activeUser() ? `<a class="quiet-button nav-quizzes" href="#dashboard">My quizzes</a><a class="quiet-button nav-settings" href="#settings" aria-label="Settings">${icon('settings',18)}<span class="settings-nav-label">Settings</span></a>` : ''}</div></nav>`; }
+    function nav() { return `<nav class="site-nav">${brand()}<div class="nav-right" aria-label="Account navigation">${activeUser() ? `<a class="quiet-button nav-quizzes" href="/dashboard">My quizzes</a><a class="quiet-button nav-settings" href="/settings" aria-label="Settings">${icon('settings',18)}<span class="settings-nav-label">Settings</span></a>` : ''}</div></nav>`; }
     function shell(content) { app.innerHTML = `<div class="shell">${nav()}</div>${siteNews.slot()}<div class="shell">${content}</div>`; siteNews.render(); }
     function loading(message = 'Loading…', title = '') {
         shell(`<main class="page page-pending">${title ? `<h1>${esc(title)}</h1>` : ''}<div class="loading-section" id="page-pending-status" role="status"></div></main>`);

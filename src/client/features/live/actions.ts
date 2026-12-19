@@ -8,6 +8,7 @@ import {createAnswerReviewActions} from './answer-review.js';
 import {resultHasPoints, startingLives} from '../results/lives.js';
 import {saveBasicResults} from '../results/autosave.js';
 import {createSavedQuizActions} from './saved-quiz.js';
+import {navigate} from '../../core/route.js';
 
 export function createFeaturesLiveActions(context: AppContext) {
     const S = context.state;
@@ -169,7 +170,7 @@ export function createFeaturesLiveActions(context: AppContext) {
                     await context.actions['autoplay-pause']();
                 }
                 closeModal(); disconnectRoom(); S.room = null; S.roomState = null; S.fatalRoomError = null;
-                location.hash = host ? '#dashboard' : '#';
+                void navigate(host ? '/dashboard' : '/');
             },
             'choose-answer': el => { const q = S.roomState?.question; if (!S.connected || !q || S.answerSent || S.answerPending || S.roomState.autoplay?.clockPaused || (S.room.role === 'host' && !S.roomState.hostPlaying))
                 return; if (q.type === 'multi') {

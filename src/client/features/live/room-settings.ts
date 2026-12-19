@@ -5,11 +5,12 @@ import {$, esc, uid} from '../../core/dom.js';
 import {icon} from '../../core/icons.js';
 import {createAdvancedGameSettings} from './room-game-settings.js';
 import {createGameLifeSettings} from './life-settings.js';
+import {routePath, setRoute} from '../../core/route.js';
 
 const MODES: Record<RoomMode, {label: string; description: string}> = {
     live: {label: 'Host only', description: 'Run the quiz for others.'},
-    'self-study': {label: 'Solo play', description: 'Take the quiz privately and resume later.'},
-    'group-study': {label: 'Group play', description: 'Invite friends and answer alongside them.'}
+    'group-study': {label: 'Group play', description: 'Invite friends and answer alongside them.'},
+    'self-study': {label: 'Solo play', description: 'Take the quiz privately and resume later.'}
 };
 
 export function backToRoomSettings() {
@@ -242,8 +243,9 @@ export function createRoomSettings(context: AppContext) {
         }
         S.joinVerificationPrompt = {code: room.code, name: room.name, message};
         context.disconnectRoom();S.room = null;S.roomState = null;
-        const destination = '#join/' + room.code;
-        if (location.hash === destination) context.joinView(room.code);else location.replace(destination);
+        const destination = '/join/' + room.code;
+        if (routePath() === destination) context.joinView(room.code);
+        else { setRoute(destination, { replace: true }); context.joinView(room.code); }
     }
     function receiveRoomSettings(data) {
         if(lives.receive(data)||game.receive(data))return true;

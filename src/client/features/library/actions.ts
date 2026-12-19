@@ -2,6 +2,7 @@ import type {AppContext} from '../../app/context.js';
 import { uid, esc } from '../../core/dom.js';
 import { accountScope, accountViews, accountViewScope, saveDashboardTab, saveQuizSnapshot } from '../../core/view-cache.js';
 import { quizMetadata } from './metadata.js';
+import { navigate } from '../../core/route.js';
 export function createFeaturesLibraryActions(context: AppContext) {
     const S = context.state;
     const dashboard = (...args) => context.dashboard(...args);
@@ -35,7 +36,7 @@ export function createFeaturesLibraryActions(context: AppContext) {
                 S.room = {code: room.code, role: 'host', study: room.study === true};
                 S.fatalRoomError = null;
                 sessionStorage.setItem(`gather.host.${room.code}`, '1');
-                location.hash = `#room/${room.code}`;
+                void navigate(`/room/${room.code}`);
             },
             'close-room': el => confirmCloseRoom(el.dataset.code),
             'confirm-close-room': async (el) => { await backend(`/api/rooms/${el.dataset.code}`, { roomId: el.dataset.roomId }, 'DELETE'); forgetClosedRoom(el.dataset.code); closeModal(); await loadOpenRooms(); toast('Room closed.'); },

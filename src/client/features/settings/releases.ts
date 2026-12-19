@@ -33,4 +33,4 @@ export const RELEASES=[
  {version:'1.0.0',date:'2026-11-04',title:'Live quizzes',changes:['Live quizzes with rounds and optional rewards.','Detailed results and downloadable reports.','Room chat, mentions and countdown announcements.']}
 ];
 export const APP_VERSION=RELEASES[0].version;
-export const REPOSITORY_URL='https://github.com/GatherLive/gatherlive.github.io';
+export const REPOSITORY_URL='https://github.com/QuizzeLive/quizze';

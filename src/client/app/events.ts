@@ -1,5 +1,7 @@
 import type {AppContext} from './context.js';
 import { $, esc } from '../core/dom.js';
+import { navigate, routePath, upgradeLegacyHash } from '../core/route.js';
+const STATIC_ASSET_RE = /^\/(?:api|assets|fonts|vendor)\/|\.(?:txt|xml|json|png|jpg|jpeg|svg|webp|woff2|pdf|csv|zip|html|js|css)$/i;
 export function createAppEvents(context: AppContext) {
     const S = context.state;
     const closeModal = (...args) => context.closeModal(...args);
@@ -18,6 +20,20 @@ export function createAppEvents(context: AppContext) {
             if ((event.target as HTMLElement).classList.contains('modal-backdrop')) {
                 closeModal();
                 return;
+            }
+            const anchor = (event.target as HTMLElement).closest<HTMLAnchorElement>('a[href]');
+            if (anchor && !event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && (!anchor.target || anchor.target === '_self') && !anchor.hasAttribute('download') && !anchor.closest('[data-action]')) {
+                const rawHref = anchor.getAttribute('href') || '';
+                if (!/^(?:mailto:|tel:|javascript:)/i.test(rawHref)) {
+                    try {
+                        const url = new URL(anchor.href, location.href);
+                        if (url.origin === location.origin && !STATIC_ASSET_RE.test(url.pathname)) {
+                            event.preventDefault();
+                            void navigate(url.hash && !url.hash.startsWith('#/') && url.pathname === '/' ? url.hash : url.pathname + url.search);
+                            return;
+                        }
+                    } catch { }
+                }
             }
             const el = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-action]');
             if (!el || el.disabled)
@@ -115,7 +131,8 @@ export function createAppEvents(context: AppContext) {
             if (handle(event))
                 break; });
         setInterval(updateTimer, 250);
-        window.addEventListener('hashchange', () => route().catch(error => toast(error.message, true)));
+        window.addEventListener('popstate', () => route().catch(error => toast(error.message, true)));
+        window.addEventListener('hashchange', () => { if (upgradeLegacyHash()) route().catch(error => toast(error.message, true)); });
         window.addEventListener('resize', fitChoiceQuestion);
         window.visualViewport?.addEventListener('resize', fitChoiceQuestion);
         document.fonts?.ready.then(fitChoiceQuestion);
@@ -142,7 +159,7 @@ export function createAppEvents(context: AppContext) {
             }
             updateConnection();
         } });
-        setInterval(() => { if (!document.hidden && ['#account','#settings/account'].includes(location.hash.split('?')[0]) && S.chatApplication?.status === 'pending' && !document.activeElement?.closest('#account-chat-form'))
+        setInterval(() => { if (!document.hidden && ['/account','/settings/account'].includes(routePath()) && S.chatApplication?.status === 'pending' && !document.activeElement?.closest('#account-chat-form'))
             void loadAccountChat(); }, 20000);
     }
     return { bindEvents };

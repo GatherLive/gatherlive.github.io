@@ -25,7 +25,7 @@ export class SiteNews {
   }
   readPreview(){
     try{
-      const raw=new URLSearchParams(location.hash.split('?')[1]||'').get('news-preview');if(!raw||raw.length>8192)return null;
+      const raw=new URLSearchParams(location.search).get('news-preview') ?? new URLSearchParams(location.hash.split('?')[1]||'').get('news-preview');if(!raw||raw.length>8192)return null;
       const value=JSON.parse(raw),url=new URL(value.url);
       if(typeof value.badge!=='string'||!value.badge.trim()||value.badge.length>24||typeof value.headline!=='string'||!value.headline.trim()||value.headline.length>200||!['http:','https:'].includes(url.protocol)||url.username||url.password||value.expiresAt!==null&&(!Number.isSafeInteger(value.expiresAt)||value.expiresAt<=Date.now()))return null;
       return {...value,url:url.href,id:'preview'};
@@ -58,7 +58,7 @@ export class SiteNews {
     const text=document.createElement('span');text.className='site-news-headline';text.textContent=item.headline;
     link.append(badge,text);
     const close=document.createElement('button');close.className='site-news-close';close.type='button';close.setAttribute('aria-label','Dismiss announcement');close.textContent='×';
-    close.onclick=()=>{if(this.preview){this.preview=null;const [path,query='']=location.hash.split('?'),params=new URLSearchParams(query);params.delete('news-preview');history.replaceState(null,'',location.pathname+location.search+(path||'#')+(params.size?'?'+params.toString():''));this.render();return;}this.dismissed=item.id;try{localStorage.setItem('gather.news.dismissed',item.id);}catch{}this.render();};
+    close.onclick=()=>{if(this.preview){this.preview=null;const params=new URLSearchParams(location.search);params.delete('news-preview');history.replaceState(null,'',location.pathname+(params.size?'?'+params.toString():''));this.render();return;}this.dismissed=item.id;try{localStorage.setItem('gather.news.dismissed',item.id);}catch{}this.render();};
     inner.append(link,close);root.append(inner);
   }
   connect(){

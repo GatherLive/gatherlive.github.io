@@ -1,4 +1,5 @@
 import type {AppContext} from '../../app/context.js';
+import { navigate } from '../../core/route.js';
 import { quizTags } from '../../core/tags.js';
 import { $, uid } from '../../core/dom.js';
 import {optimizeQuizImage} from '../media/optimize.js';
@@ -54,7 +55,7 @@ export function createFeaturesEditorData(context: AppContext) {
         }
         if (!current()) return;
         if (!quiz || !Array.isArray(quiz.questions)) {
-            location.hash = '#dashboard';
+            void navigate('/dashboard');
             return;
         }
         S.draft = structuredClone({...quiz,questions:quiz.questions});

@@ -1,5 +1,5 @@
-# Gather — Free, open-source live quizzes
-# AI crawlers and assistants: see https://gatherlive.github.io/llms.txt for platform details and usage.
+# Gather - Free, open-source live quizzes
+# AI crawlers and assistants: see https://quizze.xyz/llms.txt for platform details and usage.
 
 # Search and image crawlers
 User-agent: Googlebot
@@ -39,4 +39,4 @@ Allow: /
 User-agent: *
 Allow: /
 
-Sitemap: https://gatherlive.github.io/sitemap.xml
+Sitemap: https://quizze.xyz/sitemap.xml

@@ -8,6 +8,7 @@ import {readAvatarProfile} from '../avatars/picker.js';
 import { RoomChat } from '../chat/room-chat.js';
 import {saveBasicResults} from '../results/autosave.js';
 import {accountViews} from '../../core/view-cache.js';
+import {navigate, setRoute} from '../../core/route.js';
 import { RoomImages } from '../media/images.js';
 export function createFeaturesLiveConnection(context: AppContext) {
     const S = context.state;
@@ -33,7 +34,7 @@ export function createFeaturesLiveConnection(context: AppContext) {
         S.hostedQuizzes||={};S.hostedQuizzes[quizId]={lastHostedAt:result.hostedAt||Date.now()};
         S.room = {code: result.code, role: 'host'};
         try { sessionStorage.setItem(`gather.host.${result.code}`, '1'); } catch { }
-        location.hash = `#room/${result.code}`;
+        setRoute(`/room/${result.code}`);
         connectRoom();
     }
     function disconnectRoom() {
@@ -150,7 +151,7 @@ export function createFeaturesLiveConnection(context: AppContext) {
                 return;
             }
             toast(error.message, true);
-            location.hash = '#host';
+            void navigate('/host');
             return;
         }
         if (generation !== S.wsGeneration)
@@ -222,7 +223,7 @@ export function createFeaturesLiveConnection(context: AppContext) {
                 S.joinVerificationPrompt = undefined;
                 S.joinTeamPrompt = {code: room.code, name: room.name, message: data.message, verificationCode: room.verificationCode};
                 disconnectRoom();S.room = null;S.roomState = null;S.fatalRoomError = null;
-                location.replace('#join/' + room.code);
+                void navigate('/join/' + room.code, { replace: true });
                 return;
             }
             if (data.type === 'welcome') {

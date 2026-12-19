@@ -1,11 +1,39 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>https://gatherlive.github.io/</loc>
-    <lastmod>2026-12-15</lastmod>
+    <loc>https://quizze.xyz/</loc>
+    <lastmod>2026-12-19</lastmod>
   </url>
   <url>
-    <loc>https://gatherlive.github.io/llms.txt</loc>
-    <lastmod>2026-12-15</lastmod>
+    <loc>https://quizze.xyz/join</loc>
+    <lastmod>2026-12-19</lastmod>
+  </url>
+  <url>
+    <loc>https://quizze.xyz/host</loc>
+    <lastmod>2026-12-19</lastmod>
+  </url>
+  <url>
+    <loc>https://quizze.xyz/settings/guide</loc>
+    <lastmod>2026-12-19</lastmod>
+  </url>
+  <url>
+    <loc>https://quizze.xyz/settings/about</loc>
+    <lastmod>2026-12-19</lastmod>
+  </url>
+  <url>
+    <loc>https://quizze.xyz/blog</loc>
+    <lastmod>2026-12-19</lastmod>
+  </url>
+  <url>
+    <loc>https://quizze.xyz/terms</loc>
+    <lastmod>2026-12-19</lastmod>
+  </url>
+  <url>
+    <loc>https://quizze.xyz/privacy</loc>
+    <lastmod>2026-12-19</lastmod>
+  </url>
+  <url>
+    <loc>https://quizze.xyz/llms.txt</loc>
+    <lastmod>2026-12-19</lastmod>
   </url>
 </urlset>

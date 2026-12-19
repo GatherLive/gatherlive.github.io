@@ -1,5 +1,6 @@
 import type {AppContext} from './context.js';
 import { icon } from '../core/icons.js';
+import { currentRoute, onNavigate, routePath, setRoute, upgradeLegacyHash } from '../core/route.js';
 import { policyPage } from '../features/legal/page.js';
 import { settingsDestination } from '../features/settings/navigation.js';
 export function createAppRouter(context: AppContext) {
@@ -19,25 +20,31 @@ export function createAppRouter(context: AppContext) {
     const connectRoom = (...args) => context.connectRoom(...args);
     const home = (...args) => context.home(...args);
     let routeVersion = 0;
+    onNavigate(() => route().catch(error => context.toast(error.message, true)));
     async function route() {
         discardTurnstile();
         S.disposeSettings?.();
         S.disposeSettings = null;
         S.disposeResults?.();
         S.disposeResults = null;
-        const version = ++routeVersion, raw = location.hash.slice(1), queryIndex = raw.indexOf('?');
-        const [path, ...parts] = (queryIndex < 0 ? raw : raw.slice(0, queryIndex)).split('/');
+        upgradeLegacyHash();
+        const version = ++routeVersion;
+        const pathname = routePath();
+        const search = location.search || '';
+        const [path = '', ...parts] = pathname.slice(1).split('/');
         const policyRoute = path === 'terms' || path === 'privacy';
-        const returningFromBlog = path==='settings' && parts[0]==='about' && /^#blog(?:[/?]|$)/.test(S.lastRoute||'');
-        if(path==='settings'&&!returningFromBlog&&!/^#(?:settings|account|terms|privacy)(?:[/?]|$)/.test(S.lastRoute||'')){
-            let origin=S.lastRoute||'#';if(!S.lastRoute)try{origin=sessionStorage.getItem('gather.settings.return')||'#';}catch{}
+        const returningFromBlog = path==='settings' && parts[0]==='about' && /^\/blog(?:[/?]|$)/.test(S.lastRoute||'');
+        if(path==='settings'&&!returningFromBlog&&!/^\/(?:settings|account|terms|privacy)(?:[/?]|$)/.test(S.lastRoute||'')){
+            let origin=S.lastRoute||'/';if(!S.lastRoute)try{origin=sessionStorage.getItem('gather.settings.return')||'/';}catch{}
             S.settingsReturn=settingsDestination(origin);
             try{sessionStorage.setItem('gather.settings.return',S.settingsReturn);}catch{}
         }
-        S.lastRoute=location.hash||'#';
+        const activeRoute=currentRoute();
+        S.lastRoute=activeRoute;
         if(!['settings','host','terms','privacy'].includes(path))S.authReturnTo=null;
-        const returnTo = new URLSearchParams(queryIndex < 0 ? '' : raw.slice(queryIndex + 1)).get('return') || '#';
-        if (path === 'learn') { location.replace('#'); return; }
+        const params = new URLSearchParams(search);
+        const returnTo = params.get('return') || '/';
+        if (path === 'learn') { setRoute('/', { replace: true }); home(); return; }
         closeModal();
         window.scrollTo(0, 0);
         if (path !== 'room' && S.ws) {
@@ -45,7 +52,6 @@ export function createAppRouter(context: AppContext) {
             S.roomState = null;
         }
         if (path === 'blog') {
-            const params=new URLSearchParams(queryIndex<0?'':raw.slice(queryIndex+1));
             const page=Math.min(1000,Math.max(0,Math.floor(Number(params.get('page')))||0));
             const {showBlog}=await import('../features/blog/page.js');
             if(version===routeVersion)await showBlog(context,parts[0],page,version);
@@ -56,9 +62,9 @@ export function createAppRouter(context: AppContext) {
             document.querySelector<HTMLElement>('.legal-heading h1')?.focus({ preventScroll: true });
             return;
         }
-        if (path === 'account') { location.replace('#settings/account'); return; }
+        if (path === 'account') { setRoute('/settings/account', { replace: true }); S.lastRoute = '/settings/account'; if (!activeUser()) { S.authReturnTo = '/settings/account'; S.authMode = 'login'; authView(); return; } context.settingsView('account'); return; }
         if (path === 'settings') {
-            if (!activeUser() && !['about','guide'].includes(parts[0])) { S.authReturnTo = location.hash; S.authMode = 'login'; authView(); return; }
+            if (!activeUser() && !['about','guide'].includes(parts[0])) { S.authReturnTo = activeRoute; S.authMode = 'login'; authView(); return; }
             context.settingsView(['account','usage','about','guide'].includes(parts[0])?parts[0]:''); return;
         }
         if (path === 'host' || path === 'dashboard' || path === 'account' || path === 'edit' || path === 'results') {
@@ -91,7 +97,8 @@ export function createAppRouter(context: AppContext) {
         if (path === 'room') {
             const code = parts[0];
             if (!/^\d{6}$/.test(code || '')) {
-                location.hash = '#join';
+                setRoute('/join', { replace: true });
+                joinView('');
                 return;
             }
             if (S.room?.code === code && S.ws) {
@@ -116,7 +123,8 @@ export function createAppRouter(context: AppContext) {
                 else if (player)
                     S.room = player;
                 else {
-                    location.hash = `#join/${code}`;
+                    setRoute(`/join/${code}`, { replace: true });
+                    joinView(code);
                     return;
                 }
             }

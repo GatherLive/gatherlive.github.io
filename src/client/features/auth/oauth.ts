@@ -1,7 +1,8 @@
 import type {AccountSession, AccountUser} from '../../../shared/types.js';
+import {normalizeRoute} from '../../core/route.js';
 
 const OAUTH_PENDING_KEY = 'gather.auth.google.v1';
-const AUTH_RETURN_PATTERN = /^#settings(?:\/(?:account|usage|about))?$/;
+const AUTH_RETURN_PATTERN = /^\/settings(?:\/(?:account|usage|about))?$/;
 
 type AuthRequest = (path: string, body?: unknown, method?: string, token?: string) => Promise<any>;
 type ExchangeGoogle = (payload: { code: string; codeVerifier: string; redirectUri: string; nonce: string }) => Promise<any>;
@@ -22,7 +23,9 @@ export type OAuthCallbackResult =
 
 /** Validate post-login hash destinations so OAuth redirects stay on approved internal pages. */
 export function safeAuthReturn(value?: string | null) {
-    return typeof value === 'string' && AUTH_RETURN_PATTERN.test(value) ? value : '#dashboard';
+    if (typeof value !== 'string') return '/dashboard';
+    const path = normalizeRoute(value);
+    return AUTH_RETURN_PATTERN.test(path) ? path : '/dashboard';
 }
 
 /** Detect identity providers linked to the signed-in account. */
@@ -100,7 +103,7 @@ export async function startGoogleAuth(clientId?: string, returnTo?: string, mode
     const nonce = hexBytes(crypto.getRandomValues(new Uint8Array(32)));
     const nonceDigest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(nonce));
     const hashedNonce = hexBytes(new Uint8Array(nonceDigest));
-    const redirectUri = location.origin + location.pathname;
+    const redirectUri = location.origin + '/';
 
     const pending: PendingGoogleAuth = {
         verifier,
@@ -178,7 +181,7 @@ export async function consumeOAuthCallback({ authRequest, exchangeGoogle }: { au
             return {
                 status: 'session',
                 session: { access_token: accessToken, refresh_token: hash.get('refresh_token') || '', expires_at, user },
-                targetHash: recovery ? '#reset' : safeAuthReturn(pending?.returnTo),
+                targetHash: recovery ? '/reset' : safeAuthReturn(pending?.returnTo),
                 cleanUrl,
             };
         } catch (error: any) {

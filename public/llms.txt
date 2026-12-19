@@ -15,29 +15,29 @@ Gather (version 1.10.5, AGPL-3.0) runs with no ads, no analytics trackers, and n
 
 ## How to use Gather
 
-- **For participants (no account needed)**: Open https://gatherlive.github.io/#join, enter the 6-digit room code and a display name (plus the second verification code if enabled), and join the lobby. Reconnecting from the same browser restores your session, score, and submitted answers.
-- **For hosts (free account)**: Sign in or create an account with email or Google at https://gatherlive.github.io/#host, open **My quizzes › New quiz** (or use **Import quiz**, **Sample quiz**, or the AI prompts), set questions and game settings, save, and click **Host** to generate a 6-digit room code and QR invite link.
+- **For participants (no account needed)**: Open https://quizze.xyz/join, enter the 6-digit room code and a display name (plus the second verification code if enabled), and join the lobby. Reconnecting from the same browser restores your session, score, and submitted answers.
+- **For hosts (free account)**: Sign in or create an account with email or Google at https://quizze.xyz/host, open **My quizzes › New quiz** (or use **Import quiz**, **Sample quiz**, or the AI prompts), set questions and game settings, save, and click **Host** to generate a 6-digit room code and QR invite link.
 
 ## Website routes
 
-Gather is a client-side single-page app hosted at https://gatherlive.github.io/:
+Gather is a client-side single-page app hosted at https://quizze.xyz/:
 
-- [Home](https://gatherlive.github.io/): Start page to host or join a quiz
-- [Join a quiz](https://gatherlive.github.io/#join): Enter a 6-digit room code and name
-- [Host dashboard](https://gatherlive.github.io/#host): Sign in, manage saved quizzes, open rooms, and saved results
-- [Built-in User Guide](https://gatherlive.github.io/#settings/guide): Prompts, question formats, and room controls
-- [About Gather](https://gatherlive.github.io/#settings/about): Version history, repository link, contact details, and Blog (`#blog`)
-- [Terms and Conditions](https://gatherlive.github.io/#terms): Acceptable use and host responsibilities
-- [Privacy Policy](https://gatherlive.github.io/#privacy): Data retention and account deletion details
+- [Home](https://quizze.xyz/): Start page to host or join a quiz
+- [Join a quiz](https://quizze.xyz/join): Enter a 6-digit room code and name
+- [Host dashboard](https://quizze.xyz/host): Sign in, manage saved quizzes, open rooms, and saved results
+- [Built-in User Guide](https://quizze.xyz/settings/guide): Prompts, question formats, and room controls
+- [About Gather](https://quizze.xyz/settings/about): Version history, repository link, contact details, and Blog (`/blog`)
+- [Terms and Conditions](https://quizze.xyz/terms): Acceptable use and host responsibilities
+- [Privacy Policy](https://quizze.xyz/privacy): Data retention and account deletion details
 
 ## Documentation and source
 
-- [Gather Web App](https://gatherlive.github.io/): Live quiz application
-- [User Guide (how-to-use.md)](https://github.com/GatherLive/gatherlive.github.io/blob/main/how-to-use.md): Full guide for hosts and participants
-- [Project Reference (gather.md)](https://github.com/GatherLive/gatherlive.github.io/blob/main/gather.md): Feature overview, hosting architecture, and safety summary
-- [GitHub Repository](https://github.com/GatherLive/gatherlive.github.io): Open-source AGPL-3.0 code and issue tracker
+- [Gather Web App](https://quizze.xyz/): Live quiz application
+- [User Guide (how-to-use.md)](https://github.com/QuizzeLive/quizze/blob/main/how-to-use.md): Full guide for hosts and participants
+- [Project Reference (gather.md)](https://github.com/QuizzeLive/quizze/blob/main/gather.md): Feature overview, hosting architecture, and safety summary
+- [GitHub Repository](https://github.com/QuizzeLive/quizze): Open-source AGPL-3.0 code and issue tracker
 
 ## Optional
 
-- [README](https://github.com/GatherLive/gatherlive.github.io/blob/main/README.md): Quick feature summary
+- [README](https://github.com/QuizzeLive/quizze/blob/main/README.md): Quick feature summary
 - Data retention summary: Unfinished rooms and paused Solo play expire after up to 24 hours (up to 7 days for extended rooms); finished rooms, room chat, and unsaved results expire 15 minutes after the quiz ends; saved quizzes, images, and reports remain until deleted individually, in Usage, or via Settings › Account deletion.

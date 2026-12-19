@@ -53,7 +53,7 @@ export function mountResults(root, { report, saved = false, onSave = null, back 
         if (!isActive())
             return;
         if (expired()) {
-            root.innerHTML = `<main class="page analytics"><a class="quiet-button back-link" href="#dashboard">${backIcon} My quizzes</a><h1>Results expired</h1><p class="muted">Saved reports are in My quizzes → Results.</p></main>`;
+            root.innerHTML = `<main class="page analytics"><a class="quiet-button back-link" href="/dashboard">${backIcon} My quizzes</a><h1>Results expired</h1><p class="muted">Saved reports are in My quizzes → Results.</p></main>`;
             return;
         }
         // Animate a new question view, never a participant search or table page change.

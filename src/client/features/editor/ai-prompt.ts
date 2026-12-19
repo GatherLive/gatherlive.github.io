@@ -34,7 +34,7 @@ const LIVE_GAME_SCHEMA = `Live game options, when I request them:
 - For teams, put teams inside settings.competition. Example {"a":1,"b":7,"assignment":"pick","scoring":"elimination","sharedLives":false}. Use positive capacities totaling up to 500, assignment "auto" or "pick", and scoring "points" or "elimination". Shared lives apply to elimination teams.
 - Review notes and accepted or rejected responses are added by the host during play. Keep them out of the quiz file.`;
 
-export const AI_QUIZ_PROMPT=`Help me make a quiz for Gather: https://gatherlive.github.io/
+export const AI_QUIZ_PROMPT=`Help me make a quiz for Gather: https://quizze.xyz/
 Use short, simple words in our conversation and in the quiz.
 
 First use what I have already told you. If needed, ask up to 3 short questions together about topic and difficulty, question count and format, and whether I want Quiz or Live game. Wait for my reply if you ask questions. Use the defaults below for optional settings I do not choose.

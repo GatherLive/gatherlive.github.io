@@ -46,7 +46,7 @@ export function createFeaturesLivePage(context: AppContext) {
             ? `<button class="icon-btn room-avatar-button" id="room-avatar-button" data-action="room-avatar" data-needs-connection title="Edit avatar" aria-label="Edit avatar">${avatarMarkup(st.me?.avatar ?? st.hostAvatar, st.me?.name ?? 'Host', 'room')}</button>`
             : '';
         const content = S.fatalRoomError
-            ? `<main class="waiting-state"><h1>${S.roomUnavailable ? 'Room not available' : 'Unable to join'}</h1><p>${esc(S.fatalRoomError)}</p><a class="btn primary" href="#join" style="margin-top:25px">Try another code</a></main>`
+            ? `<main class="waiting-state"><h1>${S.roomUnavailable ? 'Room not available' : 'Unable to join'}</h1><p>${esc(S.fatalRoomError)}</p><a class="btn primary" href="/join" style="margin-top:25px">Try another code</a></main>`
             : !st ? '<div class="loading-section" role="status" id="room-connecting-progress"></div>'
             : st.phase === 'lobby' ? lobbyView(st, isHost)
             : st.phase === 'countdown' ? countdownView(st, isHost)

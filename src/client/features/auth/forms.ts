@@ -1,6 +1,7 @@
 import type {AppContext} from '../../app/context.js';
 import {checkHoneypot} from '../../core/forms.js';
 import {esc} from '../../core/dom.js';
+import {currentRoute, navigate, normalizeRoute} from '../../core/route.js';
 
 export function createFeaturesAuthForms(context: AppContext) {
     const S = context.state;
@@ -27,12 +28,12 @@ export function createFeaturesAuthForms(context: AppContext) {
                 if (!form.isConnected) return;
                 S.authMode = 'login';
                 context.toast('New password saved.');
-                location.hash = '#dashboard';
+                void navigate('/dashboard');
                 return;
             }
 
             const captcha = context.captchaBody(form);
-            const redirect = encodeURIComponent(location.origin + location.pathname);
+            const redirect = encodeURIComponent(location.origin + '/');
             if (mode === 'recover') {
                 await context.authRequest(`recover?redirect_to=${redirect}`, {email, ...captcha});
                 if (!form.isConnected) return;
@@ -48,10 +49,11 @@ export function createFeaturesAuthForms(context: AppContext) {
                 context.discardTurnstile();
                 context.saveSession(data);
                 S.authMessage = '';
-                const destination = /^#settings(?:\/(?:account|usage|about))?$/.test(S.authReturnTo || '') ? S.authReturnTo : '#dashboard';
+                const candidate = normalizeRoute(S.authReturnTo || '');
+                const destination = /^\/settings(?:\/(?:account|usage|about))?$/.test(candidate) ? candidate : '/dashboard';
                 S.authReturnTo = null;
-                if (location.hash === destination) await context.route();
-                else location.hash = destination;
+                if (currentRoute() === destination) await context.route();
+                else await navigate(destination);
             } else {
                 S.authMessage = 'Check your email to confirm your account, then sign in here.';
                 S.authMode = 'login';

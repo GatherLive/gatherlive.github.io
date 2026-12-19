@@ -12,15 +12,16 @@ import {releaseArchive} from './changelog.js';
 import {usageApplication} from '../../core/usage.js';
 import {settingsDestination,settingsBackLabel} from './navigation.js';
 import {pageHeading} from '../../core/navigation.js';
+import {routePath} from '../../core/route.js';
 export function createFeaturesSettings(context: AppContext){
  const S=context.state;let generation=0,imagePage=0,olderCount=5,usageTimer;
- const current=owner=>context.activeUser()?.id===owner&&location.hash.split('?')[0]==='#settings/usage';
+ const current=owner=>context.activeUser()?.id===owner&&routePath()==='/settings/usage';
  function settingsView(area=''){
   const owner=context.activeUser()?.id,version=++generation;
-  if(!S.settingsReturn)try{S.settingsReturn=settingsDestination(sessionStorage.getItem('gather.settings.return'));}catch{S.settingsReturn='#';}
+  if(!S.settingsReturn)try{S.settingsReturn=settingsDestination(sessionStorage.getItem('gather.settings.return'));}catch{S.settingsReturn='/';}
   if(S.usageOwner!==owner){S.usageOwner=owner;S.accountUsage=null;S.usageImages=[];imagePage=0;}
   S.disposeSettings=()=>{clearTimeout(usageTimer);generation++;S.cancelUsageDelete?.();S.cancelUsageDelete=null;};
-  const returnTo=S.settingsReturn||'#',back=area?'#settings':returnTo;
+  const returnTo=S.settingsReturn||'/',back=area?'/settings':returnTo;
   const headings={account:'Account settings',usage:'Usage',about:'About Gather',guide:'How to use Gather'},heading=headings[area]||'Settings';
   let content;
   if(area==='account')content=accountSettings(context);
@@ -28,7 +29,7 @@ export function createFeaturesSettings(context: AppContext){
   else if(area==='guide')content=guideSettings();
   else if(area==='usage')content=`<div id="usage-content">${usageSettings(S.accountUsage)}</div>`;
   else content=`<section class="settings-group settings-menu">
-    ${[['account','Account settings','Password, room chat and account access','users'],['usage','Usage','Limits and saved data','usage'],['about','About Gather','Version, contact and legal','info'],['guide','How to use Gather','Prompts, quiz formats and room controls','quiz']].map(([key,title,detail,symbol])=>`<a class="settings-link" href="#settings/${key}">${icon(symbol,21)}<span><strong>${title}</strong><small>${detail}</small></span>${icon('chevron',18)}</a>`).join('')}
+    ${[['account','Account settings','Password, room chat and account access','users'],['usage','Usage','Limits and saved data','usage'],['about','About Gather','Version, contact and legal','info'],['guide','How to use Gather','Prompts, quiz formats and room controls','quiz']].map(([key,title,detail,symbol])=>`<a class="settings-link" href="/settings/${key}">${icon(symbol,21)}<span><strong>${title}</strong><small>${detail}</small></span>${icon('chevron',18)}</a>`).join('')}
     <button type="button" class="settings-link" data-action="share-gather">${icon('copy',21)}<span><strong>Share Gather</strong><small>Share with friends</small></span>${icon('chevron',18)}</button>
     <a class="settings-link" href="https://buymeacoffee.com/gatherlive" target="_blank" rel="noopener noreferrer">${icon('coffee',21)}<span><strong>Buy me a coffee</strong><small>Support Gather</small></span>${icon('arrow',18)}</a>
   </section>`;
@@ -101,7 +102,7 @@ export function createFeaturesSettings(context: AppContext){
   context.modal('Remove this image?','<p>The uploaded image will be permanently removed. Images used by quizzes, results or open rooms cannot be removed individually.</p>',`<button class="btn danger" data-action="confirm-remove-usage-image" data-name="${esc(image.name)}">Remove image</button>`);
  }
  async function shareGather(){
-  const url='https://gatherlive.github.io/';
+  const url='https://quizze.xyz/';
   const text='Try Gather for free, open-source quizzes. Play with friends using a room code or practice on your own.';
   const invite=text+'\n'+url;
   if(navigator.share){

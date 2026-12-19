@@ -42,7 +42,7 @@ export function createFeaturesResultsPage(context: AppContext) {
                 const root = $('#host-results');
                 const report = record.results;
                 const basic = basicFromReport(report);
-                const back = /^\d{6}$/.test(roomCode ?? '') && report.code === roomCode ? `#room/${roomCode}` : '#dashboard';
+                const back = /^\d{6}$/.test(roomCode ?? '') && report.code === roomCode ? `/room/${roomCode}` : '/dashboard';
                 S.disposeResults = basicResultsView(root, basic, record.quiz_title || report.title || 'Basic results', back);
                 return;
             }
@@ -52,12 +52,12 @@ export function createFeaturesResultsPage(context: AppContext) {
             const detailsSaved = !live || detailState.length > 0;
             shell('<div id="host-results"></div>');
             const root=$('#host-results');
-            S.disposeResults = mountResults(root, { report: { ...record.results, title: record.title || record.quiz_title || record.results.title }, saved: detailsSaved, onNotice: toast, backIcon: icon('back', 14), back: live ? `#room/${id}` : '#dashboard', isActive: () => version === context.routeVersion && root.isConnected,
+            S.disposeResults = mountResults(root, { report: { ...record.results, title: record.title || record.quiz_title || record.results.title }, saved: detailsSaved, onNotice: toast, backIcon: icon('back', 14), back: live ? `/room/${id}` : '/dashboard', isActive: () => version === context.routeVersion && root.isConnected,
                 ...(live ? { onSave: () => backend(`/api/rooms/${id}/report`, { detailed: true, reportId: record.id }) } : {}) });
         }
         catch (error) {
             if (current()&&error.name!=='AbortError')
-                shell(`<main class="page"><h1>Results unavailable</h1><p class="muted" style="margin:20px 0">${esc(error.message)}</p><a class="btn" href="#dashboard">My quizzes</a></main>`);
+                shell(`<main class="page"><h1>Results unavailable</h1><p class="muted" style="margin:20px 0">${esc(error.message)}</p><a class="btn" href="/dashboard">My quizzes</a></main>`);
         } finally {cancel();}
     }
     return { showResults };
