@@ -31,7 +31,8 @@ export function createFeaturesResultsPage(context: AppContext) {
             if (!document.querySelector<HTMLLinkElement>('link[data-results-style]')) {
                 const link = document.createElement('link');
                 link.rel = 'stylesheet';
-                link.href = new URL('./styles.css', import.meta.url).href;
+                const release = document.querySelector<HTMLMetaElement>('meta[name="gather-release"]')?.content;
+                link.href = release ? '/results.css?v=' + encodeURIComponent(release) : '/results.css';
                 link.dataset.resultsStyle = 'true';
                 document.head.append(link);
             }

@@ -1,6 +1,6 @@
 import {build, transform} from 'esbuild';
-import {cp, mkdir, readFile, readdir, stat} from 'node:fs/promises';
-import {resolve, relative, extname} from 'node:path';
+import {cp, mkdir, readFile, readdir, stat, writeFile} from 'node:fs/promises';
+import {resolve, relative, posix} from 'node:path';
 import {projectRoot} from './config.mjs';
 
 export const clientRoot = resolve(projectRoot, 'src/client');
@@ -51,29 +51,54 @@ async function clientFiles(directory = clientRoot) {
   return files;
 }
 
-// Preserve public module URLs and lazy loading; TypeScript stays in src/.
+function rebaseStyles(source, name) {
+  return source.replace(/url\(\s*(['"]?)([^)'"\s]+)\1\s*\)/g, (match, quote, url) => {
+    if (/^(?:[a-z]+:|\/|#)/i.test(url)) return match;
+    const target = posix.normalize(posix.join(posix.dirname(name), url));
+    return 'url(' + quote + './' + target + quote + ')';
+  });
+}
+
+async function inlineStyles(name, stack = []) {
+  if (stack.includes(name)) throw new Error('Circular stylesheet import: ' + name);
+  const source = await readFile(resolve(clientRoot, name), 'utf8');
+  const imports = [...source.matchAll(/@import\s+(?:url\(\s*)?['"](\.[^'"]+\.css)['"]\s*\)?\s*;/g)];
+  let combined = '', offset = 0;
+  for (const match of imports) {
+    combined += rebaseStyles(source.slice(offset, match.index), name);
+    const target = posix.normalize(posix.join(posix.dirname(name), match[1]));
+    if (target.startsWith('../') || target.startsWith('/')) throw new Error('Stylesheet import leaves public assets.');
+    combined += await inlineStyles(target, [...stack, name]);
+    offset = match.index + match[0].length;
+  }
+  return combined + rebaseStyles(source.slice(offset), name);
+}
+
+// Bundle and minify production client code with hashed lazy chunks; keep TS sources in src/.
 export async function buildClient(output) {
-  const files = await clientFiles();
   await build({
-    entryPoints: files.filter(file => file.endsWith('.ts') && !file.endsWith('.d.ts') && !file.startsWith(avatarRoot + '/')),
+    entryPoints: [resolve(clientRoot, 'app.ts')],
     outdir: output,
-    outbase: clientRoot,
     format: 'esm',
     platform: 'browser',
     target: 'es2022',
-    bundle: false,
+    bundle: true,
+    splitting: true,
+    minify: true,
+    legalComments: 'inline',
+    chunkNames: 'chunks/[hash]',
+    // Some npm entrypoints use NODE_ENV to select their browser-compatible production code.
+    define: {'process.env.NODE_ENV': '"production"'},
     logLevel: 'warning'
   });
-  await buildAvatarProviders(output);
-  const licenseDirectory = resolve(output, avatarModules, 'licenses');
+  const licenseDirectory = resolve(output, 'vendor/avatar-licenses');
   await mkdir(licenseDirectory, {recursive: true});
   await Promise.all(Object.entries(avatarLicenses).map(([filename, source]) =>
     cp(resolve(projectRoot, 'node_modules', source), resolve(licenseDirectory, filename))));
-  for (const path of files.filter(file => extname(file) === '.css')) {
-    const target = resolve(output, relative(clientRoot, path));
-    await mkdir(resolve(target, '..'), {recursive: true});
-    await cp(path, target);
-  }
+  const mainCss = (await transform(await inlineStyles('styles.css'), {loader: 'css', minify: true})).code;
+  await writeFile(resolve(output, 'styles.css'), mainCss);
+  const resultsCss = (await transform(await inlineStyles('features/results/styles.css'), {loader: 'css', minify: true})).code;
+  await writeFile(resolve(output, 'results.css'), resultsCss);
 }
 
 // Transform the requested module in development so edits appear on refresh.

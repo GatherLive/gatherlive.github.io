@@ -2,7 +2,7 @@ import type {DataRecord} from '../../../shared/types.js';
 import {preparePinImages} from './pin-export.js';
 import {analyze,answerText,correctText,escapeHTML as esc,seconds,typeLabel,csv,reportBase} from './data.js';
 import {livesText} from './lives.js';
-const logoPromise=()=>fetch(new URL('../../assets/images/logo.svg',import.meta.url)).then(r=>{if(!r.ok)throw new Error('The report logo could not load.');return r.text();});
+const logoPromise=()=>fetch('/assets/images/logo.svg').then(r=>{if(!r.ok)throw new Error('The report logo could not load.');return r.text();});
 let logo,pdfReady;
 const number=n=>n==null?'—':Number(n).toLocaleString(undefined,{maximumFractionDigits:1});
 const percent=n=>n==null?'Ungraded':n+'%';
@@ -119,7 +119,7 @@ export async function htmlReport(report,options,participantId=''){
 }
 function dataSummary(report){const count=report.players?.length||0;return `${number(count)} ${count===1?'participant':'participants'}`;}
 function loadScript(name){
-  return new Promise((resolve,reject)=>{const script=document.createElement('script');script.src=new URL('../../vendor/pdfmake/'+name,import.meta.url).href;script.onload=resolve;script.onerror=()=>{script.remove();reject(new Error('PDF tools could not load. Please try again.'));};document.head.append(script);});
+  return new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='/vendor/pdfmake/'+name;script.onload=resolve;script.onerror=()=>{script.remove();reject(new Error('PDF tools could not load. Please try again.'));};document.head.append(script);});
 }
 async function pdfLibrary(){
   if(!pdfReady)pdfReady=(async()=>{if(!window.pdfMake)await loadScript('pdfmake.min.js');if(!window.pdfMake.vfs)await loadScript('vfs_fonts.js');return window.pdfMake;})().catch(e=>{pdfReady=null;throw e;});
