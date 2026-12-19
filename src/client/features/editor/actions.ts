@@ -1,7 +1,7 @@
 import type {AppContext} from '../../app/context.js';
 import { $, uid } from '../../core/dom.js';
 import {usesPoints} from './competition.js';
-import { setRoute } from '../../core/route.js';
+import { rememberEditId, setRoute } from '../../core/route.js';
 export function createFeaturesEditorActions(context: AppContext) {
     const S = context.state;
     const blankQuiz = (...args) => context.blankQuiz(...args);
@@ -17,7 +17,7 @@ export function createFeaturesEditorActions(context: AppContext) {
     const ensureRounds = (...args) => context.ensureRounds(...args);
     const syncRoundOrder = (...args) => context.syncRoundOrder(...args);
     return { actions: {
-            'new-quiz': () => { S.draft = blankQuiz(); S.questionIndex = 0; S.dirty = true; setRoute(`/edit/${S.draft.id}`); renderEditor(); setTimeout(() => { const details = $<HTMLDetailsElement>('.editor-quiz-details'); if (details)
+            'new-quiz': () => { S.draft = blankQuiz(); S.questionIndex = 0; S.dirty = true; rememberEditId(S.draft.id); setRoute('/edit', { state: { editId: S.draft.id } }); renderEditor(); setTimeout(() => { const details = $<HTMLDetailsElement>('.editor-quiz-details'); if (details)
                 details.open = true; $('#quiz-title')?.focus(); $('#quiz-title')?.select(); }, 20); },
             'copy-ai-prompt': () => copyAIPrompt(),
             'copy-study-prompt': () => copyAIPrompt(true),

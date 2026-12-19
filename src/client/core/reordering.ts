@@ -8,10 +8,11 @@ export function createCoreReordering(context: AppContext) {
     const markDirty = (...args) => context.markDirty(...args);
     const renderEditor = (...args) => context.renderEditor(...args);
     function reorderAllowed(kind) {
+        const path = routePath(), editing = path === '/edit' || path.startsWith('/edit/');
         if (kind === 'questions')
-            return !!S.draft && routePath().startsWith('/edit/');
+            return !!S.draft && editing;
         if (kind === 'editor-order')
-            return !!S.draft && routePath().startsWith('/edit/') && S.draft.questions[S.questionIndex]?.type === 'order';
+            return !!S.draft && editing && S.draft.questions[S.questionIndex]?.type === 'order';
         return kind === 'player-order' && S.room?.role === 'player' && S.connected && S.roomState?.phase === 'question' && S.roomState.question?.type === 'order' && !S.answerPending && !S.answerSent && !$('.live-question[aria-busy="true"]');
     }
     function moveReordered(kind, id, to) {

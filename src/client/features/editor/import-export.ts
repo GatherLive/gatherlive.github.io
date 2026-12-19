@@ -4,7 +4,7 @@ import { quizTags } from '../../core/tags.js';
 import { TYPES } from '../../core/quiz-types.js';
 import {DEFAULT_REVEAL_DELAY, validRevealDelay} from '../../core/live-game.js';
 import { SELF_STUDY_FORMAT, packSelfStudyQuiz, unpackSelfStudyQuiz } from './self-study-file.js';
-import { setRoute } from '../../core/route.js';
+import { rememberEditId, setRoute } from '../../core/route.js';
 import {isTextResponse} from './competition.js';
 const MAX_QUIZ_FILE_BYTES = 4 * 1024 * 1024;
 const MAX_ENCODED_STUDY_BYTES = Math.ceil(MAX_QUIZ_FILE_BYTES * 4 / 3) + 1024;
@@ -79,7 +79,8 @@ export function createFeaturesEditorImportExport(context: AppContext) {
         S.studyQuestionsShownFor = null;
         S.questionIndex = 0;
         S.dirty = true;
-        setRoute(`/edit/${draft.id}`);
+        rememberEditId(draft.id);
+        setRoute('/edit', { state: { editId: draft.id } });
         renderEditor();
         toast(wrappedStudy ? 'Solo play quiz imported.' : 'Quiz imported.');
     }
@@ -98,7 +99,8 @@ export function createFeaturesEditorImportExport(context: AppContext) {
         S.draft = d;
         S.questionIndex = 0;
         S.dirty = true;
-        setRoute(`/edit/${d.id}`);
+        rememberEditId(d.id);
+        setRoute('/edit', { state: { editId: d.id } });
         renderEditor();
     }
     return { exportQuiz, copyAIPrompt, importQuiz, sampleQuiz };

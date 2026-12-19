@@ -1,6 +1,6 @@
 import type {AppContext} from './context.js';
 import { icon } from '../core/icons.js';
-import { currentRoute, onNavigate, routePath, setRoute, upgradeLegacyHash } from '../core/route.js';
+import { activeEditId, activeResultsParts, currentRoute, onNavigate, rememberEditId, rememberResults, routePath, setRoute, upgradeLegacyHash } from '../core/route.js';
 import { policyPage } from '../features/legal/page.js';
 import { settingsDestination } from '../features/settings/navigation.js';
 export function createAppRouter(context: AppContext) {
@@ -82,11 +82,29 @@ export function createAppRouter(context: AppContext) {
                 return;
             }
             if (path === 'edit') {
-                await openEditor(parts[0]);
+                const legacyId = parts[0];
+                const editId = legacyId || activeEditId();
+                if (legacyId) {
+                    rememberEditId(legacyId);
+                    setRoute('/edit', { replace: true, state: { editId: legacyId } });
+                } else if (editId) {
+                    rememberEditId(editId);
+                    if (!history.state?.editId) setRoute('/edit', { replace: true, state: { editId } });
+                }
+                await openEditor(editId);
                 return;
             }
             if (path === 'results') {
-                await context.showResults(parts, version);
+                const legacy = parts.length > 0;
+                const resultParts = legacy ? parts : activeResultsParts();
+                if (legacy) {
+                    rememberResults(resultParts);
+                    setRoute('/results', { replace: true, state: { results: resultParts } });
+                } else if (resultParts.length) {
+                    rememberResults(resultParts);
+                    if (!Array.isArray(history.state?.results)) setRoute('/results', { replace: true, state: { results: resultParts } });
+                }
+                await context.showResults(resultParts, version);
                 return;
             }
         }

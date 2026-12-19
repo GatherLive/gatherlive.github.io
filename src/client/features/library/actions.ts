@@ -2,7 +2,7 @@ import type {AppContext} from '../../app/context.js';
 import { uid, esc } from '../../core/dom.js';
 import { accountScope, accountViews, accountViewScope, saveDashboardTab, saveQuizSnapshot } from '../../core/view-cache.js';
 import { quizMetadata } from './metadata.js';
-import { navigate } from '../../core/route.js';
+import { navigate, rememberEditId } from '../../core/route.js';
 export function createFeaturesLibraryActions(context: AppContext) {
     const S = context.state;
     const dashboard = (...args) => context.dashboard(...args);
@@ -21,6 +21,12 @@ export function createFeaturesLibraryActions(context: AppContext) {
     const modal = (...args) => context.modal(...args);
     return { actions: {
             'reload-dashboard': () => dashboard(true),
+            'edit-quiz': el => {
+                const id = el.dataset.id;
+                if (!id) return;
+                rememberEditId(id);
+                void navigate('/edit', { state: { editId: id } });
+            },
             'saved-reports-page': button=>context.loadSavedReports(Number(button.dataset.page)),
             'dashboard-tab': async (el) => {
                 S.dashboardTab = el.dataset.tab;

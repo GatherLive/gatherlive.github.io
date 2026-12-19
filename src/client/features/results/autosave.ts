@@ -6,7 +6,7 @@ export function basicResultStatus(context: AppContext, reportId: string) {
     const state = context.state.basicSave;
     if (state?.id !== reportId || state.status === 'saving') return '<span class="muted">Saving basic results…</span>';
     if (state.status === 'failed') return '<span class="muted">Basic results could not be saved.</span> <button type="button" class="quiet-button" data-action="retry-basic-results">Retry</button>';
-    return `<a class="quiet-button" href="/results/saved/${esc(reportId)}/basic/${esc(context.state.room?.code)}">Basic results</a>`;
+    return `<button type="button" class="quiet-button" data-action="open-results" data-source="saved" data-id="${esc(reportId)}" data-view="basic" data-room="${esc(context.state.room?.code || '')}">Basic results</button>`;
 }
 
 // Use the host's normal account session. No report contents or credentials are stored on the device.

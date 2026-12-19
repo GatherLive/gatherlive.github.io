@@ -2,7 +2,7 @@ import {lifeStandings, resultHasPoints, startingLives} from './lives.js';
 import type {AppContext} from '../../app/context.js';
 import { download, slug, dateLabel, esc, $ } from '../../core/dom.js';
 import { accountScope, saveReportsSnapshot } from '../../core/view-cache.js';
-import { isDashboardRoute, navigate } from '../../core/route.js';
+import { isDashboardRoute, navigate, rememberResults } from '../../core/route.js';
 export function createFeaturesResultsActions(context: AppContext) {
     const S = context.state;
     const csvFor = (...args) => context.csvFor(...args);
@@ -26,8 +26,17 @@ export function createFeaturesResultsActions(context: AppContext) {
                 const standings = (ranked ? results.overallLeaderboard : results.leaderboard) ?? results.players ?? (Array.isArray(results) ? results : []);
                 download(`${slug(report.quiz_title || 'quiz')}-results.csv`, csvFor(standings, results.roundResults || [], startingLives(results), results.competition?.winners ?? results.winners ?? [], resultHasPoints(results), ranked), 'text/csv;charset=utf-8');
             },
+            'open-results': el => {
+                const source = el.dataset.source, id = el.dataset.id, view = el.dataset.view, room = el.dataset.room;
+                if (!source || !id) return;
+                const parts = view ? [source, id, view, ...(room ? [room] : [])] : [source, id];
+                rememberResults(parts);
+                void navigate('/results', { state: { results: parts } });
+            },
             'report-view': async el => { const item = S.reports.find(r => r.id === el.dataset.id); if (item?.isDetailed || item?.isBasic) {
-                void navigate('/results/saved/' + item.id);
+                const parts = ['saved', item.id];
+                rememberResults(parts);
+                void navigate('/results', { state: { results: parts } });
                 return;
             } const report=await context.loadSavedReport(el.dataset.id); if(!isDashboardRoute())return; const players = report.results?.leaderboard || report.results?.players || (Array.isArray(report.results) ? report.results : []); modal(report.quiz_title || 'Quiz results', `<p>${dateLabel(report.created_at)} · Code ${esc(report.room_code)}</p><div class="report-detail">${report.results?.roundResults?.length ? roundHistory(report.results.roundResults, true, startingLives(report.results)) : startingLives(report.results ?? {}) ? lifeStandings(report.results.overallLeaderboard ?? players, startingLives(report.results), {points: resultHasPoints(report.results)}) : leaderboard(players)}</div>`, `<button class="btn primary" data-action="report-csv" data-id="${esc(report.id)}">Download CSV</button>`); },
             'delete-report': el => {

@@ -1,5 +1,5 @@
 import type {AppContext} from '../../app/context.js';
-import { navigate } from '../../core/route.js';
+import { navigate, rememberEditId } from '../../core/route.js';
 import { quizTags } from '../../core/tags.js';
 import { $, uid } from '../../core/dom.js';
 import {optimizeQuizImage} from '../media/optimize.js';
@@ -23,6 +23,11 @@ export function createFeaturesEditorData(context: AppContext) {
         const owner=activeUser()?.id,scope=accountViewScope(S),version=context.routeVersion;
         const current=()=>scope===accountViewScope(S)&&version===context.routeVersion;
         S.studyQuestionsShownFor = null;
+        if (!id) {
+            rememberEditId(null);
+            void navigate('/dashboard', { replace: true });
+            return;
+        }
         if (S.draft?.id === id) {
             renderEditor();
             return;
@@ -55,7 +60,8 @@ export function createFeaturesEditorData(context: AppContext) {
         }
         if (!current()) return;
         if (!quiz || !Array.isArray(quiz.questions)) {
-            void navigate('/dashboard');
+            rememberEditId(null);
+            void navigate('/dashboard', { replace: true });
             return;
         }
         S.draft = structuredClone({...quiz,questions:quiz.questions});
@@ -106,7 +112,12 @@ export function createFeaturesEditorData(context: AppContext) {
             const result = await db('giveaway_quizzes?on_conflict=id', { method: 'POST', body: payload, headers: { Prefer: 'resolution=merge-duplicates,return=representation' } });
             const saved = result[0];
             if (activeUser()?.id !== owner) return saved;
-            if (S.draft?.id === id) {
+            if (!id) {
+            rememberEditId(null);
+            void navigate('/dashboard', { replace: true });
+            return;
+        }
+        if (S.draft?.id === id) {
                 const same = submitted === history.content;
                 const savedDraft = {...structuredClone(saved), tags: quizTags(saved)};
                 S.draft = same ? savedDraft : {...savedDraft, ...structuredClone(history.content)};

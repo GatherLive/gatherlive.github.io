@@ -18,7 +18,7 @@ export function createFeaturesResultsSummary(context: AppContext) {
             </div>${rounds.length ? `<div class="leaderboard">${rounds.map(round =>
                 `<div class="leader-row"><span class="leader-rank">${round.index+1}</span><span class="leader-name">${esc(round.title)}</span><span class="leader-points">${lives ? resultMetrics(round.leaderboard?.[0], lives, resultHasPoints(round)) : Number(round.leaderboard?.[0]?.score || 0).toLocaleString() + ' pts'}</span></div>`).join('')}</div>` : ''}
             <section class="results-controls"><div class="row wrap results-actions">
-                <a class="btn primary" href="/results/live/${st.code}">${reportIcon('analytics',18)} Review answers</a>
+                <button type="button" class="btn primary" data-action="open-results" data-source="live" data-id="${esc(st.code)}">${reportIcon('analytics',18)} Review answers</button>
                 <button class="btn" data-action="save-report">${icon('check',15)} Save results</button>
                 <a class="quiet-button" href="/dashboard">My quizzes ${icon('arrow',15)}</a>
             </div><p class="results-expiry-note muted">Unsaved results are deleted 15 minutes after practice ends.</p></section></main>`;
@@ -45,7 +45,7 @@ export function createFeaturesResultsSummary(context: AppContext) {
             <div class="room-advanced-actions">
                 ${st.quizChange?`<button class="quiet-button" type="button" data-action="saved-quiz-open" data-mode="restart" data-needs-connection>${icon('plus',16)} Host another quiz</button>`:''}
                 ${replay?`<button class="quiet-button" type="button" data-action="game-replay-open" data-needs-connection>${icon('play',16)} Play again</button>`:''}
-                <a class="quiet-button" href="/results/live/${st.code}">${reportIcon('analytics', 16)} Detailed results</a>
+                <button type="button" class="quiet-button" data-action="open-results" data-source="live" data-id="${esc(st.code)}">${reportIcon('analytics', 16)} Detailed results</button>
                 <button class="quiet-button" data-action="results-csv">${icon('download', 15)} Standings CSV</button>
             </div><p class="results-expiry-note muted">Save detailed results within 15 minutes.</p>${draw}</details></section>`
             : `<div class="results-home"><a class="quiet-button" href="/">Home ${icon('arrow', 14)}</a></div>`;
